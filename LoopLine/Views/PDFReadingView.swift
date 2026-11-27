@@ -20,6 +20,7 @@ struct PDFReadingView: View {
                         isMarkupActive: viewModel.isMarkupActive,
                         readingPosition: viewModel.restoreReadingPosition(for: project),
                         markupError: $viewModel.markupError,
+                        isMarkupEditingDisabled: $viewModel.isMarkupEditingDisabled,
                         onReadingPositionChanged: { position in
                             viewModel.saveReadingPosition(position, for: project, in: modelContext)
                         }
@@ -62,7 +63,8 @@ struct PDFReadingView: View {
             } label: {
                 Label("Markup", systemImage: viewModel.isMarkupActive ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
             }
-            .accessibilityLabel(viewModel.isMarkupActive ? "Turn Markup Off" : "Turn Markup On")
+            .disabled(viewModel.isMarkupEditingDisabled)
+            .accessibilityLabel(viewModel.isMarkupEditingDisabled ? "Markup Unavailable" : (viewModel.isMarkupActive ? "Turn Markup Off" : "Turn Markup On"))
         }
         .alert(item: $viewModel.markupError) { error in
             Alert(
@@ -120,13 +122,15 @@ private struct PDFKitView: UIViewRepresentable {
     let url: URL
     let isMarkupActive: Bool
     let readingPosition: PDFReadingPosition
-    @Binding var markupError: PDFMarkupError?
+    @Binding var markupError: MarkupError?
+    @Binding var isMarkupEditingDisabled: Bool
     let onReadingPositionChanged: (PDFReadingPosition) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
             url: url,
             markupError: $markupError,
+            isMarkupEditingDisabled: $isMarkupEditingDisabled,
             readingPosition: readingPosition,
             onReadingPositionChanged: onReadingPositionChanged
         )
@@ -171,11 +175,22 @@ private struct PDFKitView: UIViewRepresentable {
         var url: URL
 
         private var isMarkupActive = false
-        private var markupError: Binding<PDFMarkupError?>
+        private var markupError: Binding<MarkupError?>
+        private var isMarkupEditingDisabled: Binding<Bool>
         private var readingPosition: PDFReadingPosition
         private var onReadingPositionChanged: (PDFReadingPosition) -> Void
         private var hasRestoredReadingPosition = false
-        private let toolPicker = PKToolPicker()
+        private lazy var toolPicker: PKToolPicker = {
+            if #available(iOS 18.0, *) {
+                return PKToolPicker(toolItems: [
+                    PKToolPickerInkingItem(type: .pen),
+                    PKToolPickerInkingItem(type: .marker),
+                    PKToolPickerInkingItem(type: .pencil),
+                    PKToolPickerEraserItem(type: .fixedWidthBitmap, width: 18)
+                ])
+            }
+            return PKToolPicker()
+        }()
         private let defaultMarkupTool = PKInkingTool(.marker, color: UIColor.systemYellow.withAlphaComponent(0.38), width: 14)
         private var currentTool: any PKTool
         private weak var pdfView: PDFView?
@@ -188,15 +203,18 @@ private struct PDFKitView: UIViewRepresentable {
         private var storedStrokesByPage = [Int: [PDFMarkupStroke]]()
         private var annotationsByStrokeID = [UUID: PDFMarkupAnnotation]()
         private var hasLoadedStoredMarkups = false
+        private var canSaveMarkups = true
 
         init(
             url: URL,
-            markupError: Binding<PDFMarkupError?>,
+            markupError: Binding<MarkupError?>,
+            isMarkupEditingDisabled: Binding<Bool>,
             readingPosition: PDFReadingPosition,
             onReadingPositionChanged: @escaping (PDFReadingPosition) -> Void
         ) {
             self.url = url
             self.markupError = markupError
+            self.isMarkupEditingDisabled = isMarkupEditingDisabled
             self.readingPosition = readingPosition
             self.onReadingPositionChanged = onReadingPositionChanged
             self.currentTool = defaultMarkupTool
@@ -257,6 +275,8 @@ private struct PDFKitView: UIViewRepresentable {
             markupStorage = PDFMarkupStorage(pdfURL: url)
             storedStrokesByPage.removeAll()
             hasLoadedStoredMarkups = false
+            canSaveMarkups = true
+            isMarkupEditingDisabled.wrappedValue = false
             hasRestoredReadingPosition = false
         }
 
@@ -322,18 +342,21 @@ private struct PDFKitView: UIViewRepresentable {
             installMarkupGestureIfNeeded(on: pdfView)
             loadStoredMarkupsIfNeeded(in: pdfView)
             restoreReadingPositionIfNeeded(in: pdfView)
-            pdfView.isInMarkupMode = isMarkupActive
-            (pdfView as? PDFMarkupPDFView)?.isMarkupModeActive = isMarkupActive
-            markupGesture?.isEnabled = isMarkupActive
+            let effectiveMarkupActive = isMarkupActive && canSaveMarkups
+            pdfView.isInMarkupMode = effectiveMarkupActive
+            (pdfView as? PDFMarkupPDFView)?.isMarkupModeActive = effectiveMarkupActive
+            markupGesture?.isEnabled = effectiveMarkupActive
 
-            guard self.isMarkupActive != isMarkupActive else {
-                if isMarkupActive {
+            guard self.isMarkupActive != effectiveMarkupActive else {
+                if effectiveMarkupActive {
                     showToolPicker()
+                } else if !canSaveMarkups {
+                    hideToolPicker()
                 }
                 return
             }
 
-            self.isMarkupActive = isMarkupActive
+            self.isMarkupActive = effectiveMarkupActive
             pdfView.clearSelection()
 
             if isMarkupActive {
@@ -531,7 +554,10 @@ private struct PDFKitView: UIViewRepresentable {
                 hasLoadedStoredMarkups = true
                 pdfView.setNeedsDisplay()
             } catch {
-                markupError.wrappedValue = PDFMarkupError(message: "The PDF markup could not be loaded.")
+                canSaveMarkups = false
+                hasLoadedStoredMarkups = true
+                isMarkupEditingDisabled.wrappedValue = true
+                markupError.wrappedValue = MarkupError(message: "The PDF markup could not be loaded.")
             }
         }
 
@@ -603,13 +629,14 @@ private struct PDFKitView: UIViewRepresentable {
 
         private func saveStoredMarkups() {
             saveWorkItem?.cancel()
+            guard canSaveMarkups, hasLoadedStoredMarkups else { return }
             saveWorkItem = nil
 
             do {
                 let strokes = storedStrokesByPage.values.flatMap { $0 }
                 try markupStorage.save(strokes)
             } catch {
-                markupError.wrappedValue = PDFMarkupError(message: "The PDF markup could not be saved.")
+                markupError.wrappedValue = MarkupError(message: "The PDF markup could not be saved.")
             }
         }
     }

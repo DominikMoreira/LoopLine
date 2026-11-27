@@ -24,6 +24,11 @@ struct PDFMarkupStorage {
         let data = try JSONEncoder().encode(strokes)
         try data.write(to: fileURL, options: [.atomic])
     }
+
+    func delete() throws {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        try FileManager.default.removeItem(at: fileURL)
+    }
 }
 
 struct PDFMarkupStroke: Codable, Identifiable {
