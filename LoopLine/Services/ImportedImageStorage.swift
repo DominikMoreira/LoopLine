@@ -75,6 +75,7 @@ enum ImportedImageStorage {
             return
         }
 
+        try? ImageMarkupStorage(imageURL: fileURL).delete()
         try? FileManager.default.removeItem(at: fileURL)
     }
 

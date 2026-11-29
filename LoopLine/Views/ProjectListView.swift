@@ -387,9 +387,9 @@ private struct CreateProjectView: View {
         return VStack(alignment: .leading, spacing: 16) {
             LoopLineFieldLabel(text: "Project title")
             TextField("Aran Cable Sweater", text: $viewModel.draft.name)
-                .font(.title3)
+                .font(.body)
                 .textFieldStyle(.plain)
-                .padding(18)
+                .padding(16)
                 .background(
                     LoopLineTheme.surface,
                     in: RoundedRectangle(
@@ -417,6 +417,13 @@ private struct CreateProjectView: View {
                         style: .continuous
                     )
                 )
+                .overlay {
+                    RoundedRectangle(
+                        cornerRadius: LoopLineTheme.compactCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(LoopLineTheme.subtleStroke, lineWidth: 1)
+                }
 
             LoopLineFieldLabel(text: "Needle Size")
             TextField("3mm", text: $viewModel.draft.subtitleNeedleSize)
@@ -430,6 +437,13 @@ private struct CreateProjectView: View {
                         style: .continuous
                     )
                 )
+                .overlay {
+                    RoundedRectangle(
+                        cornerRadius: LoopLineTheme.compactCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(LoopLineTheme.subtleStroke, lineWidth: 1)
+                }
 
             LoopLineFieldLabel(text: "Yarn Type")
             TextField(
@@ -446,6 +460,13 @@ private struct CreateProjectView: View {
                     style: .continuous
                 )
             )
+            .overlay {
+                RoundedRectangle(
+                    cornerRadius: LoopLineTheme.compactCornerRadius,
+                    style: .continuous
+                )
+                .stroke(LoopLineTheme.subtleStroke, lineWidth: 1)
+            }
 
         }
     }

@@ -56,6 +56,7 @@ enum ImportedPDFStorage {
             return
         }
 
+        try? PDFMarkupStorage(pdfURL: fileURL).delete()
         try? FileManager.default.removeItem(at: fileURL)
     }
 }

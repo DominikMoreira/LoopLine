@@ -7,7 +7,8 @@ import SwiftData
 final class PDFReadingViewModel {
     var selectedMetric: ReadingTrackingMetric = .row
     var isMarkupActive = false
-    var markupError: PDFMarkupError?
+    var markupError: MarkupError?
+    var isMarkupEditingDisabled = false
 
     func pdfURL(for project: Project) -> URL? {
         ImportedPDFStorage.fileURL(for: project)
@@ -130,7 +131,7 @@ struct PDFReadingPosition: Equatable {
     let verticalPosition: Double
 }
 
-struct PDFMarkupError: Identifiable {
+struct MarkupError: Identifiable {
     let id = UUID()
     let message: String
 }

@@ -20,6 +20,7 @@ struct PDFReadingView: View {
                         isMarkupActive: viewModel.isMarkupActive,
                         readingPosition: viewModel.restoreReadingPosition(for: project),
                         markupError: $viewModel.markupError,
+                        isMarkupEditingDisabled: $viewModel.isMarkupEditingDisabled,
                         onReadingPositionChanged: { position in
                             viewModel.saveReadingPosition(position, for: project, in: modelContext)
                         }
@@ -28,7 +29,10 @@ struct PDFReadingView: View {
                     .clipShape(RoundedRectangle(cornerRadius: LoopLineTheme.cornerRadius, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: LoopLineTheme.cornerRadius, style: .continuous)
-                            .stroke(viewModel.isMarkupActive ? LoopLineTheme.readingGuide.opacity(0.9) : LoopLineTheme.readingStroke, lineWidth: viewModel.isMarkupActive ? 2 : 1)
+                            .stroke(
+                                viewModel.isMarkupActive ? LoopLineTheme.readingGuide.opacity(0.9) : LoopLineTheme.readingStroke,
+                                lineWidth: viewModel.isMarkupActive ? 2 : 1
+                            )
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 16)
@@ -38,7 +42,10 @@ struct PDFReadingView: View {
                         .foregroundStyle(LoopLineTheme.readingSecondaryText)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
-                        .background(LoopLineTheme.mediaHintBackground, in: RoundedRectangle(cornerRadius: LoopLineTheme.compactCornerRadius, style: .continuous))
+                        .background(
+                            LoopLineTheme.mediaHintBackground,
+                            in: RoundedRectangle(cornerRadius: LoopLineTheme.compactCornerRadius, style: .continuous)
+                        )
                         .padding(.bottom, 16)
                 }
                 .background(LoopLineTheme.readingBackground.ignoresSafeArea())
@@ -62,7 +69,12 @@ struct PDFReadingView: View {
             } label: {
                 Label("Markup", systemImage: viewModel.isMarkupActive ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
             }
-            .accessibilityLabel(viewModel.isMarkupActive ? "Turn Markup Off" : "Turn Markup On")
+            .disabled(viewModel.isMarkupEditingDisabled)
+            .accessibilityLabel(
+                viewModel.isMarkupEditingDisabled
+                    ? "Markup Unavailable"
+                    : (viewModel.isMarkupActive ? "Turn Markup Off" : "Turn Markup On")
+            )
         }
         .alert(item: $viewModel.markupError) { error in
             Alert(
@@ -120,13 +132,15 @@ private struct PDFKitView: UIViewRepresentable {
     let url: URL
     let isMarkupActive: Bool
     let readingPosition: PDFReadingPosition
-    @Binding var markupError: PDFMarkupError?
+    @Binding var markupError: MarkupError?
+    @Binding var isMarkupEditingDisabled: Bool
     let onReadingPositionChanged: (PDFReadingPosition) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
             url: url,
             markupError: $markupError,
+            isMarkupEditingDisabled: $isMarkupEditingDisabled,
             readingPosition: readingPosition,
             onReadingPositionChanged: onReadingPositionChanged
         )
@@ -138,6 +152,7 @@ private struct PDFKitView: UIViewRepresentable {
         pdfView.displayMode = .singlePageContinuous
         pdfView.displayDirection = .vertical
         pdfView.backgroundColor = .clear
+        pdfView.pageOverlayViewProvider = context.coordinator.overlayProvider
         pdfView.document = PDFDocument(url: url)
 
         context.coordinator.configure(
@@ -153,6 +168,7 @@ private struct PDFKitView: UIViewRepresentable {
         if context.coordinator.url != url || pdfView.document == nil {
             context.coordinator.reset(for: url)
             pdfView.document = PDFDocument(url: url)
+            pdfView.pageOverlayViewProvider = context.coordinator.overlayProvider
         }
 
         context.coordinator.configure(
@@ -165,45 +181,45 @@ private struct PDFKitView: UIViewRepresentable {
 
     static func dismantleUIView(_ pdfView: PDFView, coordinator: Coordinator) {
         coordinator.teardown()
+        pdfView.pageOverlayViewProvider = nil
     }
 
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate, PKToolPickerObserver {
+    final class Coordinator: NSObject {
         var url: URL
 
         private var isMarkupActive = false
-        private var markupError: Binding<PDFMarkupError?>
+        private var markupError: Binding<MarkupError?>
+        private var isMarkupEditingDisabled: Binding<Bool>
         private var readingPosition: PDFReadingPosition
         private var onReadingPositionChanged: (PDFReadingPosition) -> Void
         private var hasRestoredReadingPosition = false
-        private let toolPicker = PKToolPicker()
-        private let defaultMarkupTool = PKInkingTool(.marker, color: UIColor.systemYellow.withAlphaComponent(0.38), width: 14)
-        private var currentTool: any PKTool
+        private let toolPicker: PKToolPicker
+        let overlayProvider: PDFMarkupOverlayProvider
         private weak var pdfView: PDFView?
-        private var markupGesture: UIPanGestureRecognizer?
-        private var activeAnnotation: PDFMarkupAnnotation?
-        private var activeStroke: PDFMarkupStroke?
-        private var activePage: PDFPage?
-        private var saveWorkItem: DispatchWorkItem?
-        private var markupStorage: PDFMarkupStorage
-        private var storedStrokesByPage = [Int: [PDFMarkupStroke]]()
-        private var annotationsByStrokeID = [UUID: PDFMarkupAnnotation]()
-        private var hasLoadedStoredMarkups = false
 
         init(
             url: URL,
-            markupError: Binding<PDFMarkupError?>,
+            markupError: Binding<MarkupError?>,
+            isMarkupEditingDisabled: Binding<Bool>,
             readingPosition: PDFReadingPosition,
             onReadingPositionChanged: @escaping (PDFReadingPosition) -> Void
         ) {
             self.url = url
             self.markupError = markupError
+            self.isMarkupEditingDisabled = isMarkupEditingDisabled
             self.readingPosition = readingPosition
             self.onReadingPositionChanged = onReadingPositionChanged
-            self.currentTool = defaultMarkupTool
-            self.markupStorage = PDFMarkupStorage(pdfURL: url)
+            let toolPicker = Self.makeToolPicker()
+            self.toolPicker = toolPicker
+            self.overlayProvider = PDFMarkupOverlayProvider(
+                storage: PDFMarkupStorage(pdfURL: url),
+                toolPicker: toolPicker,
+                defaultTool: PKInkingTool(.marker, color: UIColor.systemYellow.withAlphaComponent(0.38), width: 14),
+                onError: { message in
+                    markupError.wrappedValue = MarkupError(message: message)
+                }
+            )
             super.init()
-            toolPicker.selectedTool = defaultMarkupTool
-            toolPicker.addObserver(self)
 
             NotificationCenter.default.addObserver(
                 self,
@@ -214,50 +230,42 @@ private struct PDFKitView: UIViewRepresentable {
         }
 
         deinit {
-            toolPicker.removeObserver(self)
             NotificationCenter.default.removeObserver(self)
         }
 
-        func toolPickerSelectedToolDidChange(_ toolPicker: PKToolPicker) {
-            currentTool = toolPicker.selectedTool
-        }
-
-        func toolPickerSelectedToolItemDidChange(_ toolPicker: PKToolPicker) {
-            currentTool = toolPicker.selectedTool
+        private static func makeToolPicker() -> PKToolPicker {
+            if #available(iOS 18.0, *) {
+                return PKToolPicker(toolItems: [
+                    PKToolPickerInkingItem(type: .pen),
+                    PKToolPickerInkingItem(type: .marker),
+                    PKToolPickerInkingItem(type: .pencil),
+                    PKToolPickerEraserItem(type: .fixedWidthBitmap, width: 18)
+                ])
+            }
+            return PKToolPicker()
         }
 
         func teardown() {
             saveCurrentReadingPosition()
-            finishActiveMarkup()
-            saveStoredMarkups()
-            saveWorkItem?.cancel()
-            hideToolPicker()
-            if let markupGesture, let pdfView = markupGesture.view {
-                pdfView.removeGestureRecognizer(markupGesture)
-            }
-            markupGesture = nil
+            overlayProvider.saveIfNeeded()
+            overlayProvider.setMarkupActive(false)
             (pdfView as? PDFMarkupPDFView)?.isMarkupModeActive = false
             pdfView?.isInMarkupMode = false
         }
 
         @objc private func saveBeforeAppResignsActive() {
             saveCurrentReadingPosition()
-            finishActiveMarkup()
-            saveStoredMarkups()
+            overlayProvider.saveIfNeeded()
         }
 
         func reset(for url: URL) {
             saveCurrentReadingPosition()
-            finishActiveMarkup()
-            saveStoredMarkups()
-            saveWorkItem?.cancel()
-            hideToolPicker()
-            removeRenderedMarkups()
+            overlayProvider.saveIfNeeded()
+            overlayProvider.setMarkupActive(false)
             self.url = url
-            markupStorage = PDFMarkupStorage(pdfURL: url)
-            storedStrokesByPage.removeAll()
-            hasLoadedStoredMarkups = false
+            overlayProvider.reset(storage: PDFMarkupStorage(pdfURL: url))
             hasRestoredReadingPosition = false
+            isMarkupEditingDisabled.wrappedValue = false
         }
 
         private func restoreReadingPositionIfNeeded(in pdfView: PDFView) {
@@ -270,8 +278,8 @@ private struct PDFKitView: UIViewRepresentable {
                       let currentPDFView = self.pdfView,
                       currentPDFView === pdfView,
                       let document = pdfView.document,
-                      readingPosition.pageIndex < document.pageCount,
-                      let page = document.page(at: readingPosition.pageIndex) else {
+                      self.readingPosition.pageIndex < document.pageCount,
+                      let page = document.page(at: self.readingPosition.pageIndex) else {
                     return
                 }
 
@@ -280,7 +288,7 @@ private struct PDFKitView: UIViewRepresentable {
                     page: page,
                     at: CGPoint(
                         x: bounds.midX,
-                        y: bounds.minY + (bounds.height * readingPosition.verticalPosition)
+                        y: bounds.minY + (bounds.height * self.readingPosition.verticalPosition)
                     )
                 )
                 pdfView.go(to: destination)
@@ -304,10 +312,9 @@ private struct PDFKitView: UIViewRepresentable {
 
             let pagePoint = pdfView.convert(midpoint, to: page)
             let verticalPosition = min(max((pagePoint.y - bounds.minY) / bounds.height, 0), 1)
-            onReadingPositionChanged(PDFReadingPosition(
-                pageIndex: pageIndex,
-                verticalPosition: verticalPosition
-            ))
+            onReadingPositionChanged(
+                PDFReadingPosition(pageIndex: pageIndex, verticalPosition: verticalPosition)
+            )
         }
 
         func configure(
@@ -319,340 +326,215 @@ private struct PDFKitView: UIViewRepresentable {
             self.pdfView = pdfView
             self.readingPosition = readingPosition
             self.onReadingPositionChanged = onReadingPositionChanged
-            installMarkupGestureIfNeeded(on: pdfView)
-            loadStoredMarkupsIfNeeded(in: pdfView)
+            pdfView.pageOverlayViewProvider = overlayProvider
+
+            do {
+                try overlayProvider.loadIfNeeded(for: pdfView.document)
+            } catch {
+                isMarkupEditingDisabled.wrappedValue = true
+                markupError.wrappedValue = MarkupError(message: "The PDF markup could not be loaded.")
+            }
+
+            guard !isMarkupEditingDisabled.wrappedValue else {
+                overlayProvider.setMarkupActive(false)
+                pdfView.isInMarkupMode = false
+                (pdfView as? PDFMarkupPDFView)?.isMarkupModeActive = false
+                return
+            }
+
             restoreReadingPositionIfNeeded(in: pdfView)
-            pdfView.isInMarkupMode = isMarkupActive
-            (pdfView as? PDFMarkupPDFView)?.isMarkupModeActive = isMarkupActive
-            markupGesture?.isEnabled = isMarkupActive
+            let effectiveMarkupActive = isMarkupActive
+            pdfView.isInMarkupMode = effectiveMarkupActive
+            (pdfView as? PDFMarkupPDFView)?.isMarkupModeActive = effectiveMarkupActive
+            overlayProvider.setMarkupActive(effectiveMarkupActive)
 
-            guard self.isMarkupActive != isMarkupActive else {
-                if isMarkupActive {
-                    showToolPicker()
-                }
-                return
-            }
+            guard self.isMarkupActive != effectiveMarkupActive else { return }
 
-            self.isMarkupActive = isMarkupActive
+            self.isMarkupActive = effectiveMarkupActive
             pdfView.clearSelection()
-
-            if isMarkupActive {
-                showToolPicker()
-            } else {
-                finishActiveMarkup()
-                saveStoredMarkups()
-                hideToolPicker()
-            }
-        }
-
-        private func installMarkupGestureIfNeeded(on pdfView: PDFView) {
-            guard markupGesture == nil else { return }
-
-            let gesture = UIPanGestureRecognizer(target: self, action: #selector(handleMarkupGesture(_:)))
-            gesture.minimumNumberOfTouches = 1
-            gesture.maximumNumberOfTouches = 1
-            gesture.cancelsTouchesInView = true
-            gesture.delegate = self
-            gesture.isEnabled = isMarkupActive
-            pdfView.addGestureRecognizer(gesture)
-            markupGesture = gesture
-        }
-
-        @objc private func handleMarkupGesture(_ gesture: UIPanGestureRecognizer) {
-            guard isMarkupActive, let pdfView else { return }
-
-            let viewPoint = gesture.location(in: pdfView)
-            guard let page = pdfView.page(for: viewPoint, nearest: true) else {
-                finishActiveMarkup()
-                return
-            }
-
-            let pagePoint = pdfView.convert(viewPoint, to: page)
-
-            switch gesture.state {
-            case .began:
-                beginMarkup(on: page, at: pagePoint)
-            case .changed:
-                continueMarkup(on: page, at: pagePoint)
-            case .ended:
-                continueMarkup(on: page, at: pagePoint)
-                finishActiveMarkup()
-                scheduleMarkupSave()
-            case .cancelled, .failed:
-                finishActiveMarkup()
-            default:
-                break
-            }
-        }
-
-        private func beginMarkup(on page: PDFPage, at point: CGPoint) {
-            if isEraserSelected {
-                removeMarkup(on: page, near: point)
-                return
-            }
-
-            guard let pageIndex = pageIndex(for: page) else { return }
-
-            let stroke = PDFMarkupStroke(
-                pageIndex: pageIndex,
-                points: [PDFMarkupPoint(point)],
-                color: PDFMarkupColor(selectedInkColor),
-                width: Double(selectedLineWidth),
-                isMarker: isMarkerSelected
-            )
-            let annotation = PDFMarkupAnnotation(stroke: stroke, pageBounds: page.bounds(for: .cropBox))
-            page.addAnnotation(annotation)
-
-            activePage = page
-            activeStroke = stroke
-            activeAnnotation = annotation
-            notifyMarkupChanged(on: page)
-        }
-
-        private func continueMarkup(on page: PDFPage, at point: CGPoint) {
-            if isEraserSelected {
-                removeMarkup(on: page, near: point)
-                return
-            }
-
-            guard page === activePage, var stroke = activeStroke, let annotation = activeAnnotation else {
-                beginMarkup(on: page, at: point)
-                return
-            }
-
-            stroke.points.append(PDFMarkupPoint(point))
-            activeStroke = stroke
-            annotation.stroke = stroke
-            refresh(annotation, on: page)
-        }
-
-        private func refresh(_ annotation: PDFAnnotation, on page: PDFPage) {
-            page.removeAnnotation(annotation)
-            page.addAnnotation(annotation)
-            notifyMarkupChanged(on: page)
-        }
-
-        private func finishActiveMarkup() {
-            if let stroke = activeStroke, stroke.points.count > 1, let annotation = activeAnnotation {
-                storedStrokesByPage[stroke.pageIndex, default: []].append(stroke)
-                annotationsByStrokeID[stroke.id] = annotation
-            } else if let activeAnnotation, let activePage {
-                activePage.removeAnnotation(activeAnnotation)
-            }
-
-            activeAnnotation = nil
-            activeStroke = nil
-            activePage = nil
-        }
-
-        private var selectedInkColor: UIColor {
-            guard let tool = currentTool as? PKInkingTool else {
-                return UIColor.systemYellow.withAlphaComponent(0.38)
-            }
-
-            return tool.color
-        }
-
-        private var selectedLineWidth: CGFloat {
-            guard let tool = currentTool as? PKInkingTool else {
-                return 14
-            }
-            return max(tool.width, 1)
-        }
-
-        private var isMarkerSelected: Bool {
-            guard let tool = currentTool as? PKInkingTool else { return true }
-            return tool.inkType == .marker
-        }
-
-        private var isEraserSelected: Bool {
-            currentTool is PKEraserTool
-        }
-
-        private func removeMarkup(on page: PDFPage, near point: CGPoint) {
-            guard let pageIndex = pageIndex(for: page),
-                  let pageStrokes = storedStrokesByPage[pageIndex] else {
-                return
-            }
-
-            var updatedStrokes = [PDFMarkupStroke]()
-            var didEraseMarkup = false
-
-            for stroke in pageStrokes {
-                let eraserRadius = max(selectedEraserWidth, 18) + CGFloat(stroke.width) / 2
-                let fragments = stroke.erasing(at: point, withRadius: eraserRadius)
-
-                guard fragments.count != 1 || fragments[0].id != stroke.id else {
-                    updatedStrokes.append(stroke)
-                    continue
-                }
-
-                didEraseMarkup = true
-                if let annotation = annotationsByStrokeID[stroke.id] {
-                    annotation.shouldDisplay = false
-                    page.removeAnnotation(annotation)
-                    annotationsByStrokeID[stroke.id] = nil
-                }
-
-                for fragment in fragments {
-                    let annotation = PDFMarkupAnnotation(stroke: fragment, pageBounds: page.bounds(for: .cropBox))
-                    page.addAnnotation(annotation)
-                    annotationsByStrokeID[fragment.id] = annotation
-                    updatedStrokes.append(fragment)
-                }
-            }
-
-            guard didEraseMarkup else { return }
-
-            storedStrokesByPage[pageIndex] = updatedStrokes
-            notifyMarkupChanged(on: page)
-            scheduleMarkupSave()
-        }
-
-        private var selectedEraserWidth: CGFloat {
-            guard let tool = currentTool as? PKEraserTool else { return 18 }
-            return max(tool.width, 1)
-        }
-
-        private func loadStoredMarkupsIfNeeded(in pdfView: PDFView) {
-            guard !hasLoadedStoredMarkups, let document = pdfView.document else { return }
-
-            do {
-                let strokes = try markupStorage.load()
-                storedStrokesByPage = Dictionary(grouping: strokes, by: \.pageIndex)
-
-                for stroke in strokes {
-                    guard let page = document.page(at: stroke.pageIndex) else { continue }
-                    let annotation = PDFMarkupAnnotation(stroke: stroke, pageBounds: page.bounds(for: .cropBox))
-                    page.addAnnotation(annotation)
-                    annotationsByStrokeID[stroke.id] = annotation
-                }
-
-                hasLoadedStoredMarkups = true
-                pdfView.setNeedsDisplay()
-            } catch {
-                markupError.wrappedValue = PDFMarkupError(message: "The PDF markup could not be loaded.")
-            }
-        }
-
-        private func removeRenderedMarkups() {
-            guard let document = pdfView?.document else {
-                annotationsByStrokeID.removeAll()
-                return
-            }
-
-            for annotation in annotationsByStrokeID.values {
-                annotation.page?.removeAnnotation(annotation)
-            }
-
-            for pageIndex in 0..<document.pageCount {
-                guard let page = document.page(at: pageIndex) else { continue }
-                page.annotations
-                    .compactMap { $0 as? PDFMarkupAnnotation }
-                    .forEach(page.removeAnnotation)
-            }
-
-            annotationsByStrokeID.removeAll()
-        }
-
-        private func pageIndex(for page: PDFPage) -> Int? {
-            pdfView?.document?.index(for: page)
-        }
-
-        private func notifyMarkupChanged(on page: PDFPage) {
-            guard let pdfView else { return }
-
-            pdfView.annotationsChanged(on: page)
-            let pageRect = pdfView.convert(page.bounds(for: .cropBox), from: page)
-            pdfView.setNeedsDisplay(pageRect)
-        }
-
-        private func showToolPicker() {
-            guard isMarkupActive else { return }
-
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let pdfView = self.pdfView, self.isMarkupActive, pdfView.window != nil else { return }
-                self.currentTool = self.toolPicker.selectedTool
-                self.toolPicker.setVisible(true, forFirstResponder: pdfView)
-                pdfView.becomeFirstResponder()
-            }
-        }
-
-        private func hideToolPicker() {
-            guard let pdfView else { return }
-            toolPicker.setVisible(false, forFirstResponder: pdfView)
-            pdfView.resignFirstResponder()
-        }
-
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            isMarkupActive && touch.type != .indirectPointer
-        }
-
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            false
-        }
-
-        private func scheduleMarkupSave() {
-            saveWorkItem?.cancel()
-            let workItem = DispatchWorkItem { [weak self] in
-                self?.saveStoredMarkups()
-            }
-            saveWorkItem = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: workItem)
-        }
-
-        private func saveStoredMarkups() {
-            saveWorkItem?.cancel()
-            saveWorkItem = nil
-
-            do {
-                let strokes = storedStrokesByPage.values.flatMap { $0 }
-                try markupStorage.save(strokes)
-            } catch {
-                markupError.wrappedValue = PDFMarkupError(message: "The PDF markup could not be saved.")
-            }
         }
     }
 }
 
-private final class PDFMarkupAnnotation: PDFAnnotation {
-    var stroke: PDFMarkupStroke
+private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvider, PKCanvasViewDelegate {
+    private let toolPicker: PKToolPicker
+    private let defaultTool: PKInkingTool
+    private let onError: (String) -> Void
+    private var storage: PDFMarkupStorage
+    private var drawingsByPage = [Int: PKDrawing]()
+    private var overlaysByPage = [Int: PDFMarkupPageOverlay]()
+    private var hasLoadedMarkups = false
+    private var isMarkupActive = false
+    private var saveWorkItem: DispatchWorkItem?
 
-    init(stroke: PDFMarkupStroke, pageBounds: CGRect) {
-        self.stroke = stroke
-        super.init(bounds: pageBounds, forType: .stamp, withProperties: nil)
-        contents = "LoopLine markup"
-        shouldDisplay = true
-        shouldPrint = false
+    init(
+        storage: PDFMarkupStorage,
+        toolPicker: PKToolPicker,
+        defaultTool: PKInkingTool,
+        onError: @escaping (String) -> Void
+    ) {
+        self.storage = storage
+        self.toolPicker = toolPicker
+        self.defaultTool = defaultTool
+        self.onError = onError
+        super.init()
+        toolPicker.selectedTool = defaultTool
+    }
+
+    func reset(storage: PDFMarkupStorage) {
+        saveWorkItem?.cancel()
+        overlaysByPage.values.forEach { toolPicker.removeObserver($0.canvas) }
+        overlaysByPage.removeAll()
+        drawingsByPage.removeAll()
+        hasLoadedMarkups = false
+        self.storage = storage
+    }
+
+    func loadIfNeeded(for _: PDFDocument?) throws {
+        guard !hasLoadedMarkups else { return }
+
+        drawingsByPage = try storage.load()
+        hasLoadedMarkups = true
+    }
+
+    func setMarkupActive(_ active: Bool) {
+        isMarkupActive = active
+        for overlay in overlaysByPage.values {
+            overlay.canvas.isUserInteractionEnabled = active
+            toolPicker.setVisible(active, forFirstResponder: overlay.canvas)
+            if !active {
+                overlay.canvas.resignFirstResponder()
+            }
+        }
+
+        if active, let overlay = overlaysByPage.values.first {
+            focusCanvasIfNeeded(overlay.canvas)
+        } else if !active {
+            saveIfNeeded()
+        }
+    }
+
+    func pdfView(_ pdfView: PDFView, overlayViewFor page: PDFPage) -> UIView? {
+        guard let pageIndex = pdfView.document?.index(for: page) else { return nil }
+        if let existingOverlay = overlaysByPage[pageIndex] {
+            return existingOverlay
+        }
+
+        let overlay = PDFMarkupPageOverlay(
+            pageIndex: pageIndex,
+            pageBounds: page.bounds(for: .cropBox),
+            drawing: drawingsByPage[pageIndex] ?? PKDrawing()
+        )
+        overlay.canvas.delegate = self
+        overlay.canvas.isUserInteractionEnabled = isMarkupActive
+        overlaysByPage[pageIndex] = overlay
+        return overlay
+    }
+
+    func pdfView(_ pdfView: PDFView, willDisplayOverlayView overlayView: UIView, for page: PDFPage) {
+        guard let overlay = overlayView as? PDFMarkupPageOverlay else { return }
+        toolPicker.addObserver(overlay.canvas)
+        toolPicker.setVisible(isMarkupActive, forFirstResponder: overlay.canvas)
+        focusCanvasIfNeeded(overlay.canvas)
+    }
+
+    func pdfView(_ pdfView: PDFView, willEndDisplayingOverlayView overlayView: UIView, for page: PDFPage) {
+        guard let overlay = overlayView as? PDFMarkupPageOverlay else { return }
+        drawingsByPage[overlay.pageIndex] = overlay.canvas.drawing
+        toolPicker.removeObserver(overlay.canvas)
+        scheduleSave()
+    }
+
+    func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+        guard let overlay = overlaysByPage.values.first(where: { $0.canvas === canvasView }) else { return }
+        drawingsByPage[overlay.pageIndex] = canvasView.drawing
+        scheduleSave()
+    }
+
+    func saveIfNeeded() {
+        saveWorkItem?.cancel()
+        guard hasLoadedMarkups else { return }
+        do {
+            try persist()
+        } catch {
+            onError("The PDF markup could not be saved.")
+        }
+    }
+
+    private func scheduleSave() {
+        saveWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.saveIfNeeded()
+        }
+        saveWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: workItem)
+    }
+
+    private func focusCanvasIfNeeded(_ canvas: LoopLineMarkupCanvas) {
+        guard isMarkupActive else { return }
+
+        toolPicker.setVisible(true, forFirstResponder: canvas)
+        canvas.becomeFirstResponder()
+
+        DispatchQueue.main.async { [weak self, weak canvas] in
+            guard let self, let canvas, self.isMarkupActive else { return }
+            self.toolPicker.setVisible(true, forFirstResponder: canvas)
+            canvas.becomeFirstResponder()
+        }
+    }
+
+    private func persist() throws {
+        for overlay in overlaysByPage.values {
+            drawingsByPage[overlay.pageIndex] = overlay.canvas.drawing
+        }
+        try storage.save(drawingsByPage)
+    }
+
+}
+
+private final class PDFMarkupPageOverlay: UIView {
+    let pageIndex: Int
+    let canvas: LoopLineMarkupCanvas
+    private let pageAspectRatio: CGFloat
+    private let canvasWidth: CGFloat = 1000
+
+    init(pageIndex: Int, pageBounds: CGRect, drawing: PKDrawing) {
+        self.pageIndex = pageIndex
+        self.canvas = LoopLineMarkupCanvas()
+        self.pageAspectRatio = max(pageBounds.height / max(pageBounds.width, 1), 0.01)
+        super.init(frame: .zero)
+
+        backgroundColor = .clear
+        isOpaque = false
+        clipsToBounds = true
+
+        canvas.backgroundColor = .clear
+        canvas.isOpaque = false
+        canvas.isScrollEnabled = false
+        canvas.drawingPolicy = .anyInput
+        canvas.tool = PKInkingTool(.marker, color: UIColor.systemYellow.withAlphaComponent(0.38), width: 14)
+        canvas.drawing = drawing
+        addSubview(canvas)
     }
 
     required init?(coder: NSCoder) {
-        return nil
+        nil
     }
 
-    override func draw(with box: PDFDisplayBox, in context: CGContext) {
-        guard stroke.points.count > 1 else { return }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 0, bounds.height > 0 else { return }
 
-        context.saveGState()
-        context.setShouldAntialias(true)
-        context.setLineCap(.round)
-        context.setLineJoin(.round)
-        context.setLineWidth(CGFloat(stroke.width))
-        context.setStrokeColor(stroke.color.uiColor.cgColor)
-        context.setBlendMode(stroke.isMarker ? .multiply : .normal)
-
-        let path = CGMutablePath()
-        path.move(to: stroke.points[0].cgPoint)
-        for point in stroke.points.dropFirst() {
-            path.addLine(to: point.cgPoint)
-        }
-
-        context.addPath(path)
-        context.strokePath()
-        context.restoreGState()
+        canvas.transform = .identity
+        let canvasHeight = canvasWidth * pageAspectRatio
+        canvas.bounds = CGRect(x: 0, y: 0, width: canvasWidth, height: canvasHeight)
+        canvas.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        canvas.transform = CGAffineTransform(
+            scaleX: bounds.width / canvasWidth,
+            y: bounds.height / canvasHeight
+        )
     }
 }
-
 
 #Preview("PDF Missing") {
     NavigationStack {
