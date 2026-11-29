@@ -262,15 +262,8 @@ extension ImagePagesScrollView {
     }
 }
 
-private final class MarkupCanvas: PKCanvasView {
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        becomeFirstResponder()
-        super.touchesBegan(touches, with: event)
-    }
-}
-
 private final class ImageMarkupPage: UIView, PKCanvasViewDelegate {
-    let canvas = MarkupCanvas()
+    let canvas = LoopLineMarkupCanvas()
     private let storage: ImageMarkupStorage
     private let onError: (String) -> Void
     private(set) var canSave = true
