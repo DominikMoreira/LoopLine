@@ -7,7 +7,7 @@ final class AppSettings {
     var guideOpacity: Double
 
     init(
-        largeControls: Bool = true,
+        largeControls: Bool = false,
         guideOpacity: Double = 0.35
     ) {
         self.largeControls = largeControls
