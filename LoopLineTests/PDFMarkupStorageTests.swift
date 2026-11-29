@@ -1,6 +1,5 @@
 import Foundation
 import PencilKit
-import UIKit
 import XCTest
 
 @testable import LoopLine
@@ -22,36 +21,6 @@ final class PDFMarkupStorageTests: XCTestCase {
         XCTAssertEqual(loadedDrawings[2]?.strokes.count, 1)
     }
 
-    func testLegacyMarkupCanStillBeLoadedForMigration() throws {
-        let pdfURL = temporaryPDFURL()
-        let storage = PDFMarkupStorage(pdfURL: pdfURL)
-        let stroke = PDFMarkupStroke(
-            pageIndex: 1,
-            points: [
-                PDFMarkupPoint(CGPoint(x: 10, y: 10)),
-                PDFMarkupPoint(CGPoint(x: 20, y: 25))
-            ],
-            color: PDFMarkupColor(UIColor.systemBlue),
-            width: 6,
-            isMarker: true
-        )
-        defer {
-            try? FileManager.default.removeItem(at: pdfURL)
-            try? storage.delete()
-        }
-
-        let legacyData = try JSONEncoder().encode([stroke])
-        try legacyData.write(to: storage.legacyMarkupURL)
-
-        let loadedStrokes = try storage.loadLegacyStrokes()
-
-        XCTAssertEqual(loadedStrokes.count, 1)
-        XCTAssertEqual(loadedStrokes[0].pageIndex, stroke.pageIndex)
-        XCTAssertEqual(loadedStrokes[0].points.count, stroke.points.count)
-        XCTAssertEqual(loadedStrokes[0].width, stroke.width)
-        XCTAssertEqual(loadedStrokes[0].isMarker, stroke.isMarker)
-    }
-
     func testLoadFailureLeavesExistingNativeMarkupUntouched() throws {
         let pdfURL = temporaryPDFURL()
         let storage = PDFMarkupStorage(pdfURL: pdfURL)
@@ -66,12 +35,15 @@ final class PDFMarkupStorageTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: storage.nativeMarkupURL), invalidData)
     }
 
-    func testDeletingImportedPDFDeletesNativeAndLegacyMarkupFiles() throws {
+    func testDeletingImportedPDFDeletesMarkupFiles() throws {
         let pdfURL = temporaryPDFURL()
         try Data("pdf".utf8).write(to: pdfURL)
         let storage = PDFMarkupStorage(pdfURL: pdfURL)
         try storage.save([0: makeDrawing()])
-        try Data("legacy".utf8).write(to: storage.legacyMarkupURL)
+        let staleLegacyURL = pdfURL
+            .deletingPathExtension()
+            .appendingPathExtension("loopline-markups.json")
+        try Data("stale legacy markup".utf8).write(to: staleLegacyURL)
         defer {
             try? FileManager.default.removeItem(at: pdfURL)
             try? storage.delete()
@@ -81,7 +53,7 @@ final class PDFMarkupStorageTests: XCTestCase {
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: pdfURL.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: storage.nativeMarkupURL.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: storage.legacyMarkupURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staleLegacyURL.path))
     }
 
     private func temporaryPDFURL() -> URL {
