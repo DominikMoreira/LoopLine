@@ -7,6 +7,7 @@ import SwiftUI
 struct PDFReadingView: View {
     @Environment(\.modelContext) private var modelContext
     @Bindable var project: Project
+    let usesCompactLayout: Bool
     @State private var viewModel = PDFReadingViewModel()
 
     var body: some View {
@@ -37,16 +38,19 @@ struct PDFReadingView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 16)
 
-                    Label(viewModel.markupHintText, systemImage: viewModel.isMarkupActive ? "pencil.tip.crop.circle.fill" : "hand.draw")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(LoopLineTheme.readingSecondaryText)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(
-                            LoopLineTheme.mediaHintBackground,
-                            in: RoundedRectangle(cornerRadius: LoopLineTheme.compactCornerRadius, style: .continuous)
-                        )
-                        .padding(.bottom, 16)
+                    if !usesCompactLayout {
+                        Label(viewModel.markupHintText, systemImage: viewModel.isMarkupActive ? "pencil.tip.crop.circle.fill" : "hand.draw")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(LoopLineTheme.readingSecondaryText)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(
+                                LoopLineTheme.mediaHintBackground,
+                                in: RoundedRectangle(cornerRadius: LoopLineTheme.compactCornerRadius, style: .continuous)
+                            )
+                            .padding(.bottom, 16)
+                            .accessibilityIdentifier("mediaReadingHint")
+                    }
                 }
                 .background(LoopLineTheme.readingBackground.ignoresSafeArea())
             } else {
@@ -542,6 +546,6 @@ private final class PDFMarkupPageOverlay: UIView {
             name: "PDF Pattern",
             sourceType: .pdf,
             sourceFilePath: "/missing/pattern.pdf"
-        ))
+        ), usesCompactLayout: false)
     }
 }

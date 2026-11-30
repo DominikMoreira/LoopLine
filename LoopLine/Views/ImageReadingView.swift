@@ -4,6 +4,7 @@ import SwiftUI
 struct ImageReadingView: View {
     @Environment(\.modelContext) private var modelContext
     @Bindable var project: Project
+    let usesCompactLayout: Bool
     private let viewModel = ImageReadingViewModel()
     @State private var isMarkupActive = false
     @State private var markupError: MarkupError?
@@ -22,14 +23,17 @@ struct ImageReadingView: View {
                     }
                 )
                 .overlay(alignment: .bottomLeading) {
-                    Label(isMarkupActive ? String(localized: "Choose a tool from the palette, then draw with finger or Apple Pencil") : String(localized: "Pinch to zoom - drag to pan"), systemImage: isMarkupActive ? "pencil.tip.crop.circle.fill" : "arrow.up.left.and.arrow.down.right")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(LoopLineTheme.readingSecondaryText)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(LoopLineTheme.mediaHintBackground, in: RoundedRectangle(cornerRadius: LoopLineTheme.compactCornerRadius, style: .continuous))
-                        .padding(18)
+                    if !usesCompactLayout {
+                        Label(isMarkupActive ? String(localized: "Choose a tool from the palette, then draw with finger or Apple Pencil") : String(localized: "Pinch to zoom - drag to pan"), systemImage: isMarkupActive ? "pencil.tip.crop.circle.fill" : "arrow.up.left.and.arrow.down.right")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(LoopLineTheme.readingSecondaryText)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(LoopLineTheme.mediaHintBackground, in: RoundedRectangle(cornerRadius: LoopLineTheme.compactCornerRadius, style: .continuous))
+                            .padding(18)
+                            .accessibilityIdentifier("mediaReadingHint")
                     }
+                }
                     .accessibilityIdentifier("imageReadingMode")
             } else {
                 ContentUnavailableView(
@@ -60,6 +64,6 @@ struct ImageReadingView: View {
             name: "Image Pattern",
             sourceType: .image,
             sourceFilePath: "/missing/pattern.jpg"
-        ))
+        ), usesCompactLayout: false)
     }
 }

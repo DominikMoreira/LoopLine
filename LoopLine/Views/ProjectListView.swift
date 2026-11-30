@@ -150,6 +150,8 @@ private struct UITestProjectIdentifier: ViewModifier {
             content.accessibilityIdentifier("uiTestPDFProject")
         } else if projectName == "UI Test Image Project" {
             content.accessibilityIdentifier("uiTestImageProject")
+        } else if projectName == "UI Test Text Project" {
+            content.accessibilityIdentifier("uiTestTextProject")
         } else {
             content
         }

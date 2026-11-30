@@ -358,11 +358,38 @@ struct LastCounterChangeLabel: View {
 
 struct ReadingTrackingControls: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var project: Project
     let usesLargeControls: Bool
+    let usesCompactLayout: Bool
     @State private var viewModel = PDFReadingViewModel()
+    @State private var isCompactLayoutExpanded = false
 
     var body: some View {
+        Group {
+            if usesCompactLayout {
+                compactControls
+            } else {
+                standardControls
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, usesCompactLayout ? 6 : 10)
+        .background(
+            LoopLineTheme.readingPanel,
+            in: RoundedRectangle(cornerRadius: LoopLineTheme.cornerRadius, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: LoopLineTheme.cornerRadius, style: .continuous)
+                .stroke(LoopLineTheme.readingStroke, lineWidth: 1)
+        }
+        .onAppear {
+            viewModel.restoreSelectedMetric(for: project)
+            viewModel.normalizeTrackingValues(for: project, in: modelContext)
+        }
+    }
+
+    private var standardControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             if usesLargeControls {
                 VStack(alignment: .leading, spacing: 12) {
@@ -397,16 +424,95 @@ struct ReadingTrackingControls: View {
                 LastCounterChangeLabel(change: change)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(LoopLineTheme.readingPanel, in: RoundedRectangle(cornerRadius: LoopLineTheme.cornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: LoopLineTheme.cornerRadius, style: .continuous)
-                .stroke(LoopLineTheme.readingStroke, lineWidth: 1)
+    }
+
+    private var compactControls: some View {
+        VStack(spacing: 6) {
+            Button {
+                isCompactLayoutExpanded.toggle()
+            } label: {
+                HStack(spacing: 10) {
+                    Text(viewModel.selectedMetric.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+
+                    Spacer(minLength: 0)
+
+                    Text(String(viewModel.selectedMetricValue(for: project)))
+                        .font(.title3.weight(.bold).monospacedDigit())
+
+                    Image(systemName: isCompactLayoutExpanded ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.bold))
+                }
+                .foregroundStyle(LoopLineTheme.readingPrimaryText)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(
+                    LoopLineTheme.readingControlFill,
+                    in: RoundedRectangle(cornerRadius: LoopLineTheme.compactCornerRadius, style: .continuous)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                isCompactLayoutExpanded ? "Hide tracking controls" : "Show tracking controls"
+            )
+            .accessibilityValue(
+                "\(viewModel.selectedMetric.title) \(viewModel.selectedMetricValue(for: project))"
+            )
+            .accessibilityIdentifier("landscapeTrackingSummary")
+
+            if isCompactLayoutExpanded {
+                compactTrackingActions
+                .accessibilityIdentifier("landscapeTrackingActions")
+            }
         }
-        .onAppear {
-            viewModel.restoreSelectedMetric(for: project)
-            viewModel.normalizeTrackingValues(for: project, in: modelContext)
+    }
+
+    @ViewBuilder
+    private var compactTrackingActions: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            verticalCompactTrackingActions
+        } else {
+            ViewThatFits(in: .horizontal) {
+                horizontalCompactTrackingActions
+                    .frame(minWidth: 300)
+                verticalCompactTrackingActions
+            }
+        }
+    }
+
+    private var horizontalCompactTrackingActions: some View {
+        HStack(spacing: 12) {
+            metricPicker
+
+            Spacer(minLength: 0)
+
+            decreaseButton
+
+            metricValue
+                .frame(minWidth: 56)
+
+            increaseButton
+        }
+    }
+
+    private var verticalCompactTrackingActions: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            metricPicker
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 12) {
+                decreaseButton
+
+                Spacer(minLength: 0)
+
+                metricValue
+                    .frame(minWidth: 56)
+
+                Spacer(minLength: 0)
+
+                increaseButton
+            }
         }
     }
 
@@ -421,7 +527,7 @@ struct ReadingTrackingControls: View {
             HStack(spacing: 6) {
                 Text(viewModel.selectedMetric.title)
                     .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))
@@ -429,8 +535,11 @@ struct ReadingTrackingControls: View {
             .foregroundStyle(LoopLineTheme.readingPrimaryText)
             .frame(minWidth: 92, alignment: .leading)
             .padding(.horizontal, 12)
-            .frame(height: usesLargeControls ? 56 : 48)
-            .background(LoopLineTheme.readingControlFill, in: RoundedRectangle(cornerRadius: LoopLineTheme.compactCornerRadius, style: .continuous))
+            .frame(minHeight: controlSize)
+            .background(
+                LoopLineTheme.readingControlFill,
+                in: RoundedRectangle(cornerRadius: LoopLineTheme.compactCornerRadius, style: .continuous)
+            )
         }
         .accessibilityLabel("Tracking metric")
         .accessibilityValue(viewModel.selectedMetric.title)
@@ -443,7 +552,7 @@ struct ReadingTrackingControls: View {
             Image(systemName: "minus")
         }
         .buttonStyle(LoopLineIconButtonStyle(
-            size: usesLargeControls ? 70 : 48,
+            size: controlSize,
             foregroundColor: LoopLineTheme.readingPrimaryText,
             backgroundColor: LoopLineTheme.readingControlFill
         ))
@@ -468,17 +577,27 @@ struct ReadingTrackingControls: View {
             Image(systemName: "plus")
         }
         .buttonStyle(LoopLineIconButtonStyle(
-            size: usesLargeControls ? 70 : 48,
+            size: controlSize,
             foregroundColor: LoopLineTheme.primaryActionForeground,
             backgroundColor: LoopLineTheme.primaryActionBackground
         ))
         .accessibilityLabel("Increase \(viewModel.selectedMetric.title)")
     }
 
-    private var metricValueFont: Font {
-        if usesLargeControls {
-            return Font.title.weight(.bold).monospacedDigit()
+    private var controlSize: CGFloat {
+        if usesCompactLayout {
+            return 44
         }
-        return Font.system(size: 34, weight: .bold).monospacedDigit()
+        return usesLargeControls ? 70 : 48
+    }
+
+    private var metricValueFont: Font {
+        if usesCompactLayout {
+            return .title3.weight(.bold).monospacedDigit()
+        }
+        if usesLargeControls {
+            return .title.weight(.bold).monospacedDigit()
+        }
+        return .system(size: 34, weight: .bold).monospacedDigit()
     }
 }
