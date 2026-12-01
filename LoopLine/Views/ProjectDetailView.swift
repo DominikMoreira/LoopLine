@@ -18,10 +18,10 @@ struct ProjectDetailView: View {
                 mediaHeader
                 titleBlock
                 statsRow
+                ProjectTimeSection(project: project, viewModel: viewModel)
                 readingActions
                 notesSection
                 trackingSection
-                ProjectTimeSection(project: project, viewModel: viewModel)
                 secondaryActions
             }
             .padding(.horizontal, 24)

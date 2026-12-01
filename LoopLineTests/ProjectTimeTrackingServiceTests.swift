@@ -44,6 +44,31 @@ final class ProjectTimeTrackingServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testFinishingPausedProjectKeepsRecordedSessions() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let project = Project(name: "Shawl", sourceType: .text)
+        context.insert(project)
+
+        let service = ProjectTimeTrackingService()
+        let start = Date(timeIntervalSinceReferenceDate: 15_000)
+        let pausedAt = start.addingTimeInterval(25 * 60)
+
+        try service.start(project: project, in: context, now: start)
+        try service.pause(project: project, in: context, now: pausedAt)
+        try service.finish(
+            project: project,
+            in: context,
+            endingAt: pausedAt.addingTimeInterval(60 * 60)
+        )
+
+        XCTAssertEqual(project.timeTrackingState, .finished)
+        XCTAssertEqual(project.timeSessions.count, 1)
+        XCTAssertEqual(project.timeSessions.first?.startedAt, start)
+        XCTAssertEqual(project.timeSessions.first?.endedAt, pausedAt)
+    }
+
+    @MainActor
     func testStartingAnotherProjectAutomaticallyPausesPreviousProject()
         throws
     {

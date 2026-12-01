@@ -9,7 +9,7 @@ struct ProjectTimeSection: View {
     let viewModel: ProjectDetailViewModel
 
     @State private var isShowingResetConfirmation = false
-    @State private var isShowingFinishSheet = false
+    @State private var isShowingProjectCompletionSheet = false
     @State private var isShowingSessionEditor = false
 
     var body: some View {
@@ -36,7 +36,7 @@ struct ProjectTimeSection: View {
                             )
                         },
                         finishAction: {
-                            isShowingFinishSheet = true
+                            isShowingProjectCompletionSheet = true
                         },
                         resumeAction: {},
                         editAction: {},
@@ -65,10 +65,7 @@ struct ProjectTimeSection: View {
                     },
                     pauseAction: {},
                     finishAction: {
-                        viewModel.finishProjectTime(
-                            for: project,
-                            in: modelContext
-                        )
+                        isShowingProjectCompletionSheet = true
                     },
                     resumeAction: {
                         viewModel.startProjectTime(
@@ -95,15 +92,17 @@ struct ProjectTimeSection: View {
                 "This will permanently delete all recorded time sessions for this project."
             )
         }
-        .sheet(isPresented: $isShowingFinishSheet) {
-            if let session = project.timeSessions.first(where: { $0.endedAt == nil }) {
-                ProjectTimeFinishSheet(startedAt: session.startedAt) { endDate in
-                    viewModel.finishProjectTime(
-                        for: project,
-                        endingAt: endDate,
-                        in: modelContext
-                    )
-                }
+        .sheet(isPresented: $isShowingProjectCompletionSheet) {
+            ProjectTimeCompletionSheet(
+                startedAt: project.timeSessions.first(where: {
+                    $0.endedAt == nil
+                })?.startedAt
+            ) { endDate in
+                viewModel.finishProjectTime(
+                    for: project,
+                    endingAt: endDate ?? .now,
+                    in: modelContext
+                )
             }
         }
         .sheet(isPresented: $isShowingSessionEditor) {
@@ -166,7 +165,7 @@ private struct ProjectTimeCard: View {
         }
         .padding(16)
         .background(
-            LoopLineTheme.surface,
+            LoopLineTheme.accentSoft,
             in: RoundedRectangle(
                 cornerRadius: LoopLineTheme.cornerRadius,
                 style: .continuous
@@ -177,7 +176,7 @@ private struct ProjectTimeCard: View {
                 cornerRadius: LoopLineTheme.cornerRadius,
                 style: .continuous
             )
-            .stroke(LoopLineTheme.subtleStroke, lineWidth: 1)
+            .stroke(LoopLineTheme.accent, lineWidth: 1)
         }
         .accessibilityElement(children: .contain)
     }
@@ -186,28 +185,28 @@ private struct ProjectTimeCard: View {
     private var actionControls: some View {
         switch state {
         case .idle:
-            Button("Start", action: startAction)
-                .buttonStyle(LoopLineSecondaryButtonStyle())
+            Button("Start Time Tracking", action: startAction)
+                .buttonStyle(LoopLinePrimaryButtonStyle())
         case .running:
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
-                    Button("Pause", action: pauseAction)
+                    Button("Pause Session", action: pauseAction)
                         .buttonStyle(LoopLineSecondaryButtonStyle())
 
-                    Button("Finish", action: finishAction)
+                    Button("Complete Project Time", action: finishAction)
                         .buttonStyle(LoopLineSecondaryButtonStyle())
                 }
 
                 VStack(spacing: 12) {
-                    Button("Pause", action: pauseAction)
+                    Button("Pause Session", action: pauseAction)
                         .buttonStyle(LoopLineSecondaryButtonStyle())
 
-                    Button("Finish", action: finishAction)
+                    Button("Complete Project Time", action: finishAction)
                         .buttonStyle(LoopLineSecondaryButtonStyle())
                 }
             }
             Menu {
-                Button("Reset", role: .destructive, action: resetAction)
+                Button("Reset Time Tracking", role: .destructive, action: resetAction)
             } label: {
                 Label("More time options", systemImage: "ellipsis.circle")
             }
@@ -215,55 +214,56 @@ private struct ProjectTimeCard: View {
         case .paused:
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
-                    Button("Resume", action: resumeAction)
+                    Button("Continue Knitting", action: resumeAction)
                         .buttonStyle(LoopLineSecondaryButtonStyle())
 
-                    Button("Finish", action: finishAction)
+                    Button("Complete Project Time", action: finishAction)
                         .buttonStyle(LoopLineSecondaryButtonStyle())
                 }
 
                 VStack(spacing: 12) {
-                    Button("Resume", action: resumeAction)
+                    Button("Continue Knitting", action: resumeAction)
                         .buttonStyle(LoopLineSecondaryButtonStyle())
 
-                    Button("Finish", action: finishAction)
+                    Button("Complete Project Time", action: finishAction)
                         .buttonStyle(LoopLineSecondaryButtonStyle())
                 }
             }
             Menu {
-                Button("Reset", role: .destructive, action: resetAction)
+                Button("Reset Time Tracking", role: .destructive, action: resetAction)
             } label: {
                 Label("More time options", systemImage: "ellipsis.circle")
             }
             .accessibilityLabel("More time options")
         case .finished:
             HStack(spacing: 12) {
-                Button("Edit Time", action: editAction)
+                Button("Edit Project Time", action: editAction)
                     .buttonStyle(LoopLineSecondaryButtonStyle())
 
-                Button("Reset", role: .destructive, action: resetAction)
+                Button("Reset Time Tracking", role: .destructive, action: resetAction)
                     .buttonStyle(LoopLineDangerButtonStyle())
             }
         }
     }
 }
 
-private struct ProjectTimeFinishSheet: View {
+private struct ProjectTimeCompletionSheet: View {
     @Environment(\.dismiss) private var dismiss
 
-    let startedAt: Date
-    let onFinish: (Date) -> Void
+    let startedAt: Date?
+    let onFinish: (Date?) -> Void
 
     @State private var endDate: Date
 
-    init(startedAt: Date, onFinish: @escaping (Date) -> Void) {
+    init(startedAt: Date?, onFinish: @escaping (Date?) -> Void) {
         self.startedAt = startedAt
         self.onFinish = onFinish
         _endDate = State(initialValue: .now)
     }
 
     private var sessionDuration: TimeInterval {
-        max(endDate.timeIntervalSince(startedAt), 0)
+        guard let startedAt else { return 0 }
+        return max(endDate.timeIntervalSince(startedAt), 0)
     }
 
     private var needsLongSessionWarning: Bool {
@@ -274,12 +274,28 @@ private struct ProjectTimeFinishSheet: View {
         NavigationStack {
             Form {
                 Section {
+                    Text(
+                        "This completes time tracking for the entire project, not just the current session. Recorded sessions remain available to edit or reset later."
+                    )
+                }
+
+                if startedAt != nil {
+                    Section {
+                        Text("The current knitting session will be closed at the selected end time.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if let startedAt {
+                    Section {
                     DatePicker(
                         "End Time",
                         selection: $endDate,
                         in: startedAt...Date.now,
                         displayedComponents: [.date, .hourAndMinute]
                     )
+                    }
                 }
 
                 if needsLongSessionWarning {
@@ -292,7 +308,7 @@ private struct ProjectTimeFinishSheet: View {
                     }
                 }
             }
-            .navigationTitle("Finish Project Time")
+            .navigationTitle("Complete Project Time?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -302,8 +318,8 @@ private struct ProjectTimeFinishSheet: View {
                 }
 
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Finish") {
-                        onFinish(endDate)
+                    Button("Complete Project Time") {
+                        onFinish(startedAt == nil ? nil : endDate)
                         dismiss()
                     }
                 }
