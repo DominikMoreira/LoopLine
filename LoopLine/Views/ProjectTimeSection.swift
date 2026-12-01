@@ -27,7 +27,7 @@ struct ProjectTimeSection: View {
             isPresented: $isShowingEndConfirmation,
             titleVisibility: .visible
         ) {
-            Button("End Time Tracking") {
+            Button("End Time Tracking", role: .destructive) {
                 viewModel.finishProjectTime(for: project, in: modelContext)
             }
             Button("Cancel", role: .cancel) {}
@@ -79,14 +79,7 @@ struct ProjectTimeSection: View {
                 for: project,
                 at: date
             ),
-            sessionCount: project.timeSessions.count,
             hasCompletedSessions: project.timeSessions.contains { $0.endedAt != nil },
-            lastSessionDuration: viewModel.lastProjectTimeSession(
-                for: project
-            ).flatMap { session in
-                guard let endedAt = session.endedAt else { return nil }
-                return endedAt.timeIntervalSince(session.startedAt)
-            },
             startAction: {
                 viewModel.startProjectTime(for: project, in: modelContext)
             },
@@ -113,9 +106,7 @@ private struct ProjectTimeCard: View {
     let state: ProjectTimeTrackingState
     let totalDuration: TimeInterval
     let currentSessionDuration: TimeInterval?
-    let sessionCount: Int
     let hasCompletedSessions: Bool
-    let lastSessionDuration: TimeInterval?
     let startAction: () -> Void
     let pauseAction: () -> Void
     let continueAction: () -> Void
@@ -124,15 +115,12 @@ private struct ProjectTimeCard: View {
     let resetAction: () -> Void
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: state == .finished ? 10 : 18) {
             ProjectTimeHeader(state: state)
 
             ProjectTimeValue(
-                state: state,
                 totalDuration: totalDuration,
-                currentSessionDuration: currentSessionDuration,
-                sessionCount: sessionCount,
-                lastSessionDuration: lastSessionDuration
+                currentSessionDuration: currentSessionDuration
             )
 
             ProjectTimeActionControls(
@@ -146,7 +134,8 @@ private struct ProjectTimeCard: View {
                 resetAction: resetAction
             )
         }
-        .padding(18)
+        .padding(.horizontal, 18)
+        .padding(.vertical, state == .finished ? 12 : 18)
         .background(
             LoopLineTheme.surface,
             in: RoundedRectangle(
@@ -198,19 +187,12 @@ private struct ProjectTimeStatusBadge: View {
 }
 
 private struct ProjectTimeValue: View {
-    let state: ProjectTimeTrackingState
     let totalDuration: TimeInterval
     let currentSessionDuration: TimeInterval?
-    let sessionCount: Int
-    let lastSessionDuration: TimeInterval?
 
     var body: some View {
         VStack(spacing: 6) {
-            Text(
-                state == .running
-                    ? ProjectTimeTextFormatter.runningString(from: totalDuration)
-                    : ProjectTimeTextFormatter.compactString(from: totalDuration)
-            )
+            Text(ProjectTimeTextFormatter.stopwatchString(from: totalDuration))
             .font(.system(.largeTitle, design: .rounded).weight(.bold))
             .monospacedDigit()
             .foregroundStyle(LoopLineTheme.primaryText)
@@ -218,38 +200,19 @@ private struct ProjectTimeValue: View {
             .minimumScaleFactor(0.7)
             .accessibilityLabel("Total project time")
             .accessibilityValue(
-                ProjectTimeTextFormatter.compactString(from: totalDuration)
+                ProjectTimeTextFormatter.stopwatchString(from: totalDuration)
             )
 
             if let currentSessionDuration {
                 Text(
-                    "This session \(ProjectTimeTextFormatter.compactString(from: currentSessionDuration))"
+                    "This session \(ProjectTimeTextFormatter.stopwatchString(from: currentSessionDuration))"
                 )
                 .font(.subheadline)
                 .foregroundStyle(LoopLineTheme.secondaryText)
                 .accessibilityLabel("Current session")
                 .accessibilityValue(
-                    ProjectTimeTextFormatter.compactString(from: currentSessionDuration)
+                    ProjectTimeTextFormatter.stopwatchString(from: currentSessionDuration)
                 )
-            } else if state == .finished {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) {
-                        Text("\(sessionCount) sessions")
-                        Text("•")
-                        Text(
-                            "Last session \(ProjectTimeTextFormatter.compactString(from: lastSessionDuration ?? 0))"
-                        )
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(sessionCount) sessions")
-                        Text(
-                            "Last session \(ProjectTimeTextFormatter.compactString(from: lastSessionDuration ?? 0))"
-                        )
-                    }
-                }
-                .font(.subheadline)
-                .foregroundStyle(LoopLineTheme.secondaryText)
             }
         }
     }
@@ -304,15 +267,21 @@ private struct ProjectTimeMoreActions: View {
 
     var body: some View {
         Menu {
-            if state == .running || state == .paused {
-                Button("End Time Tracking", action: endAction)
-            }
-
             if hasCompletedSessions {
-                Button("Edit Time", action: editAction)
+                Button(action: editAction) {
+                    Label("Edit Time", systemImage: "pencil")
+                }
             }
 
-            Button("Reset Time Tracking", role: .destructive, action: resetAction)
+            if state == .running || state == .paused {
+                Button(action: endAction) {
+                    Label("End Time Tracking", systemImage: "stop.circle")
+                }
+            }
+
+            Button(role: .destructive, action: resetAction) {
+                Label("Reset Time Tracking", systemImage: "trash")
+            }
         } label: {
             Image(systemName: "ellipsis")
                 .accessibilityHidden(true)
@@ -336,6 +305,7 @@ private struct ProjectTimeSessionEditor: View {
     let deleteSession: (ProjectTimeSession) -> Void
 
     @State private var drafts: [ProjectTimeSessionDraft]
+    @State private var initialDrafts: [ProjectTimeSessionDraft]
 
     init(
         sessions: [ProjectTimeSession],
@@ -344,13 +314,17 @@ private struct ProjectTimeSessionEditor: View {
     ) {
         self.saveSession = saveSession
         self.deleteSession = deleteSession
-        _drafts = State(
-            initialValue: sessions.map(ProjectTimeSessionDraft.init(session:))
-        )
+        let drafts = sessions.map(ProjectTimeSessionDraft.init(session:))
+        _drafts = State(initialValue: drafts)
+        _initialDrafts = State(initialValue: drafts)
     }
 
     private var hasValidDates: Bool {
         drafts.allSatisfy { $0.endedAt >= $0.startedAt }
+    }
+
+    private var hasChanges: Bool {
+        drafts != initialDrafts
     }
 
     var body: some View {
@@ -381,7 +355,7 @@ private struct ProjectTimeSessionEditor: View {
                         }
                         dismiss()
                     }
-                    .disabled(!hasValidDates)
+                    .disabled(!hasValidDates || !hasChanges)
                 }
             }
         }
@@ -444,7 +418,7 @@ private struct ProjectTimeSessionEditorRow: View {
     }
 }
 
-private struct ProjectTimeSessionDraft: Identifiable {
+private struct ProjectTimeSessionDraft: Identifiable, Equatable {
     let session: ProjectTimeSession
     let id: UUID
     var startedAt: Date
@@ -455,6 +429,15 @@ private struct ProjectTimeSessionDraft: Identifiable {
         id = session.id
         startedAt = session.startedAt
         endedAt = session.endedAt ?? session.startedAt
+    }
+
+    static func == (
+        lhs: ProjectTimeSessionDraft,
+        rhs: ProjectTimeSessionDraft
+    ) -> Bool {
+        lhs.id == rhs.id
+            && lhs.startedAt == rhs.startedAt
+            && lhs.endedAt == rhs.endedAt
     }
 }
 
@@ -510,13 +493,12 @@ private enum ProjectTimeTextFormatter {
             ?? String(localized: "0 min")
     }
 
-    static func runningString(from duration: TimeInterval) -> String {
-        let formatter = DateComponentsFormatter()
-        formatter.allowedUnits = [.hour, .minute, .second]
-        formatter.unitsStyle = .positional
-        formatter.zeroFormattingBehavior = [.pad]
+    static func stopwatchString(from duration: TimeInterval) -> String {
+        let totalSeconds = max(Int(duration.rounded(.down)), 0)
+        let hours = totalSeconds / 3_600
+        let minutes = (totalSeconds % 3_600) / 60
+        let seconds = totalSeconds % 60
 
-        return formatter.string(from: max(duration, 0))
-            ?? "0:00:00"
+        return "\(hours):\(String(format: "%02d", minutes)):\(String(format: "%02d", seconds))"
     }
 }
