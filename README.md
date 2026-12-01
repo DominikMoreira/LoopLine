@@ -12,7 +12,15 @@ It helps knitters keep pattern projects organized, track their progress, and rea
 ## Tech Stack
 - SwiftUI
 - SwiftData
-- Swift Testing / XCTest
+-  XCTest
 
 ## Status
-LoopLine is currently in active development and being prepared for its first App Store release.
+LoopLine is currently active and available in AppStore. 
+
+## License
+
+Copyright © 2026 Dominik de Jesus Moreira. All rights reserved.
+
+This repository is published for portfolio and code-review purposes only.
+No license is granted to copy, modify, distribute, or use this source code
+without prior written permission. See [LICENSE.md](LICENSE.md).

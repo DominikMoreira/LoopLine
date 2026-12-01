@@ -24,8 +24,6 @@ Do not:
 If a requested change conflicts with existing behavior, explain the conflict before making a destructive change.
 
 ## UI and Accessibility
-- Use the Figma reference files in `Docs/Figma/iPhone/` and `Docs/Figma/iPad/` when relevant.
-- Treat Figma files as visual guidance unless a task explicitly requests behavior changes.
 - Reuse shared UI components where appropriate..
 - Preserve iPhone and iPad usability.
 
@@ -52,19 +50,17 @@ For every functional change:
 3. Do not finish if existing tests fail.
 4. Add or update focused tests when behavior or persistence changes and the test remains simple and maintainable.
 5. Clearly report any build or test that could not run, including the reason.
+6. Always use XCTest Framework when creating new testcases.
 
 Do not introduce elaborate test infrastructure, mock frameworks, repositories, or dependency-injection systems solely for a small test.
 
 ## Git Workflow
-- Never work directly on `main` or `master`.
-- The developer creates and checks out the feature branch before Codex starts work.
+- Never work directly on `main``..... . dsfdsfdsf .
 - Keep each task limited to one reviewable purpose.
-- Do not push, merge pull requests, change branch protection, or modify CI configuration unless explicitly asked.
-- Do not modify secrets, signing credentials, provisioning profiles, or App Store Connect settings.
 
 When creating a commit:
 - Include only files related to the requested task.
-- Use a concise, imperative commit message.
+- Use a concise, imperative commit message, keep it short and simple.
 - Do not commit generated build output, DerivedData, credentials, or personal Xcode user data.
 
 ## Completion Report

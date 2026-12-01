@@ -69,9 +69,25 @@ struct ContentView: View {
                     imageFilePaths: imageURLs.map(\.path)
                 )
             )
+            modelContext.insert(
+                Project(
+                    name: "UI Test Text Project",
+                    subtitleSize: "Prepared UI test text project",
+                    detailMeta: "Text",
+                    sourceType: .text,
+                    currentRow: 1,
+                    repeatCurrent: 0,
+                    repeatTotal: 1,
+                    rows: [
+                        "Row 1: Knit all stitches.",
+                        "Row 2: Purl all stitches."
+                    ],
+                    sourceText: "Row 1: Knit all stitches.\nRow 2: Purl all stitches."
+                )
+            )
             try modelContext.save()
         } catch {
-            fatalError("Failed to prepare UI test PDF project: \(error)")
+            fatalError("Failed to prepare UI test projects: \(error)")
         }
     }
 

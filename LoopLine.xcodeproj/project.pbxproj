@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		AD0402D63058905200CE637A /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = AD0402D53058905200CE637A /* Localizable.xcstrings */; };
+		AD9A30DB30BE2EC4007338BC /* LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = AD9A30DA30BE2EC1007338BC /* LICENSE.md */; };
 		ADE282852FF4714700663957 /* AGENTS.md in Resources */ = {isa = PBXBuildFile; fileRef = ADE282832FF4714200663957 /* AGENTS.md */; };
 		ADE282882FF4715700663957 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = ADE282862FF4715000663957 /* README.md */; };
 /* End PBXBuildFile section */
@@ -34,6 +35,7 @@
 		AD0402D53058905200CE637A /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		AD769B4C3050C13400463AD1 /* LoopLineTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LoopLineTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AD769B5D3050C35F00463AD1 /* LoopLineUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LoopLineUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AD9A30DA30BE2EC1007338BC /* LICENSE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = LICENSE.md; sourceTree = "<group>"; };
 		ADE282832FF4714200663957 /* AGENTS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = AGENTS.md; sourceTree = "<group>"; };
 		ADE282862FF4715000663957 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -83,6 +85,7 @@
 		000000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
+				AD9A30DA30BE2EC1007338BC /* LICENSE.md */,
 				AD0402D53058905200CE637A /* Localizable.xcstrings */,
 				ADE282832FF4714200663957 /* AGENTS.md */,
 				ADE282862FF4715000663957 /* README.md */,
@@ -220,6 +223,7 @@
 				AD0402D63058905200CE637A /* Localizable.xcstrings in Resources */,
 				ADE282852FF4714700663957 /* AGENTS.md in Resources */,
 				ADE282882FF4715700663957 /* README.md in Resources */,
+				AD9A30DB30BE2EC4007338BC /* LICENSE.md in Resources */,
 			);
 		};
 		AD769B4A3050C13400463AD1 /* Resources */ = {
