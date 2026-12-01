@@ -80,6 +80,7 @@ struct ProjectTimeSection: View {
                 at: date
             ),
             sessionCount: project.timeSessions.count,
+            hasCompletedSessions: project.timeSessions.contains { $0.endedAt != nil },
             lastSessionDuration: viewModel.lastProjectTimeSession(
                 for: project
             ).flatMap { session in
@@ -113,6 +114,7 @@ private struct ProjectTimeCard: View {
     let totalDuration: TimeInterval
     let currentSessionDuration: TimeInterval?
     let sessionCount: Int
+    let hasCompletedSessions: Bool
     let lastSessionDuration: TimeInterval?
     let startAction: () -> Void
     let pauseAction: () -> Void
@@ -122,7 +124,7 @@ private struct ProjectTimeCard: View {
     let resetAction: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(spacing: 18) {
             ProjectTimeHeader(state: state)
 
             ProjectTimeValue(
@@ -138,6 +140,7 @@ private struct ProjectTimeCard: View {
                 startAction: startAction,
                 pauseAction: pauseAction,
                 continueAction: continueAction,
+                hasCompletedSessions: hasCompletedSessions,
                 endAction: endAction,
                 editAction: editAction,
                 resetAction: resetAction
@@ -145,7 +148,7 @@ private struct ProjectTimeCard: View {
         }
         .padding(18)
         .background(
-            LoopLineTheme.accentSoft,
+            LoopLineTheme.surface,
             in: RoundedRectangle(
                 cornerRadius: LoopLineTheme.cornerRadius,
                 style: .continuous
@@ -156,7 +159,7 @@ private struct ProjectTimeCard: View {
                 cornerRadius: LoopLineTheme.cornerRadius,
                 style: .continuous
             )
-            .stroke(LoopLineTheme.accent, lineWidth: 1)
+            .stroke(LoopLineTheme.subtleStroke, lineWidth: 1)
         }
         .animation(.easeInOut(duration: 0.2), value: state)
         .sensoryFeedback(.selection, trigger: state)
@@ -202,13 +205,13 @@ private struct ProjectTimeValue: View {
     let lastSessionDuration: TimeInterval?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(spacing: 6) {
             Text(
                 state == .running
                     ? ProjectTimeTextFormatter.runningString(from: totalDuration)
                     : ProjectTimeTextFormatter.compactString(from: totalDuration)
             )
-            .font(.largeTitle.weight(.bold))
+            .font(.system(.largeTitle, design: .rounded).weight(.bold))
             .monospacedDigit()
             .foregroundStyle(LoopLineTheme.primaryText)
             .lineLimit(1)
@@ -257,6 +260,7 @@ private struct ProjectTimeActionControls: View {
     let startAction: () -> Void
     let pauseAction: () -> Void
     let continueAction: () -> Void
+    let hasCompletedSessions: Bool
     let endAction: () -> Void
     let editAction: () -> Void
     let resetAction: () -> Void
@@ -281,6 +285,7 @@ private struct ProjectTimeActionControls: View {
                 Spacer(minLength: 0)
                 ProjectTimeMoreActions(
                     state: state,
+                    hasCompletedSessions: hasCompletedSessions,
                     endAction: endAction,
                     editAction: editAction,
                     resetAction: resetAction
@@ -292,6 +297,7 @@ private struct ProjectTimeActionControls: View {
 
 private struct ProjectTimeMoreActions: View {
     let state: ProjectTimeTrackingState
+    let hasCompletedSessions: Bool
     let endAction: () -> Void
     let editAction: () -> Void
     let resetAction: () -> Void
@@ -302,16 +308,22 @@ private struct ProjectTimeMoreActions: View {
                 Button("End Time Tracking", action: endAction)
             }
 
-            if state == .finished {
+            if hasCompletedSessions {
                 Button("Edit Time", action: editAction)
             }
 
             Button("Reset Time Tracking", role: .destructive, action: resetAction)
         } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.title3)
-                .frame(minWidth: 44, minHeight: 44)
+            Image(systemName: "ellipsis")
+                .accessibilityHidden(true)
         }
+        .buttonStyle(
+            LoopLineIconButtonStyle(
+                size: 48,
+                foregroundColor: LoopLineTheme.primaryText,
+                backgroundColor: LoopLineTheme.mutedFill
+            )
+        )
         .accessibilityLabel("More time options")
     }
 }

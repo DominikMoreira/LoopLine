@@ -18,9 +18,9 @@ struct ProjectDetailView: View {
                 mediaHeader
                 titleBlock
                 statsRow
-                ProjectTimeSection(project: project, viewModel: viewModel)
                 readingActions
                 notesSection
+                ProjectTimeSection(project: project, viewModel: viewModel)
                 trackingSection
                 secondaryActions
             }
