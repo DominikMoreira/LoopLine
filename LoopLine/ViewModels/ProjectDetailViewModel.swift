@@ -85,6 +85,7 @@ final class ProjectDetailViewModel {
     var isShowingDeleteConfirmation = false
     var isShowingEditProject = false
     var isShowingTextImport = false
+    var projectTimeError: ProjectTimeTrackingError?
 
     private let timeTrackingService = ProjectTimeTrackingService()
 
@@ -246,14 +247,18 @@ final class ProjectDetailViewModel {
         for project: Project,
         in modelContext: ModelContext
     ) {
-        try? timeTrackingService.start(project: project, in: modelContext)
+        performProjectTimeOperation {
+            try timeTrackingService.start(project: project, in: modelContext)
+        }
     }
 
     func pauseProjectTime(
         for project: Project,
         in modelContext: ModelContext
     ) {
-        try? timeTrackingService.pause(project: project, in: modelContext)
+        performProjectTimeOperation {
+            try timeTrackingService.pause(project: project, in: modelContext)
+        }
     }
 
     func finishProjectTime(
@@ -261,39 +266,36 @@ final class ProjectDetailViewModel {
         endingAt endDate: Date = .now,
         in modelContext: ModelContext
     ) {
-        try? timeTrackingService.finish(
-            project: project,
-            in: modelContext,
-            endingAt: endDate
-        )
+        performProjectTimeOperation {
+            try timeTrackingService.finish(
+                project: project,
+                in: modelContext,
+                endingAt: endDate
+            )
+        }
     }
 
     func resetProjectTime(
         for project: Project,
         in modelContext: ModelContext
     ) {
-        try? timeTrackingService.reset(project: project, in: modelContext)
+        performProjectTimeOperation {
+            try timeTrackingService.reset(project: project, in: modelContext)
+        }
     }
 
-    func updateProjectTimeSession(
-        _ session: ProjectTimeSession,
-        startedAt: Date,
-        endedAt: Date,
+    func saveProjectTimeSessions(
+        _ edits: [ProjectTimeSessionEdit],
+        deleting deletedSessions: [ProjectTimeSession],
+        for project: Project,
         in modelContext: ModelContext
-    ) {
-        try? timeTrackingService.update(
-            session: session,
-            startedAt: startedAt,
-            endedAt: endedAt,
+    ) throws {
+        try timeTrackingService.applyEdits(
+            edits,
+            deleting: deletedSessions,
+            for: project,
             in: modelContext
         )
-    }
-
-    func deleteProjectTimeSession(
-        _ session: ProjectTimeSession,
-        in modelContext: ModelContext
-    ) {
-        try? timeTrackingService.delete(session: session, in: modelContext)
     }
 
     func totalProjectTime(
@@ -339,6 +341,14 @@ final class ProjectDetailViewModel {
 
     private func save(_ modelContext: ModelContext) {
         try? modelContext.save()
+    }
+
+    private func performProjectTimeOperation(_ operation: () throws -> Void) {
+        do {
+            try operation()
+        } catch {
+            projectTimeError = ProjectTimeTrackingError.from(error)
+        }
     }
 }
 

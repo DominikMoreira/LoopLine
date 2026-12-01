@@ -13,6 +13,8 @@ struct ProjectTimeSection: View {
     @State private var isShowingSessionEditor = false
 
     var body: some View {
+        @Bindable var viewModel = viewModel
+
         Group {
             if project.timeTrackingState == .running {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -55,17 +57,21 @@ struct ProjectTimeSection: View {
                 sessions: project.timeSessions
                     .filter { $0.endedAt != nil }
                     .sorted { $0.startedAt < $1.startedAt },
-                saveSession: { session, startedAt, endedAt in
-                    viewModel.updateProjectTimeSession(
-                        session,
-                        startedAt: startedAt,
-                        endedAt: endedAt,
+                saveSessions: { edits, deletedSessions in
+                    try viewModel.saveProjectTimeSessions(
+                        edits,
+                        deleting: deletedSessions,
+                        for: project,
                         in: modelContext
                     )
-                },
-                deleteSession: { session in
-                    viewModel.deleteProjectTimeSession(session, in: modelContext)
                 }
+            )
+        }
+        .alert(item: $viewModel.projectTimeError) { error in
+            Alert(
+                title: Text(error.title),
+                message: Text(error.message),
+                dismissButton: .default(Text("OK"))
             )
         }
     }
@@ -115,7 +121,7 @@ private struct ProjectTimeCard: View {
     let resetAction: () -> Void
 
     var body: some View {
-        VStack(spacing: state == .finished ? 10 : 18) {
+        VStack(spacing: 18) {
             ProjectTimeHeader(state: state)
 
             ProjectTimeValue(
@@ -135,7 +141,7 @@ private struct ProjectTimeCard: View {
             )
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, state == .finished ? 12 : 18)
+        .padding(.vertical, 18)
         .background(
             LoopLineTheme.surface,
             in: RoundedRectangle(
@@ -200,7 +206,7 @@ private struct ProjectTimeValue: View {
             .minimumScaleFactor(0.7)
             .accessibilityLabel("Total project time")
             .accessibilityValue(
-                ProjectTimeTextFormatter.stopwatchString(from: totalDuration)
+                ProjectTimeTextFormatter.accessibilityString(from: totalDuration)
             )
 
             if let currentSessionDuration {
@@ -211,7 +217,9 @@ private struct ProjectTimeValue: View {
                 .foregroundStyle(LoopLineTheme.secondaryText)
                 .accessibilityLabel("Current session")
                 .accessibilityValue(
-                    ProjectTimeTextFormatter.stopwatchString(from: currentSessionDuration)
+                    ProjectTimeTextFormatter.accessibilityString(
+                        from: currentSessionDuration
+                    )
                 )
             }
         }
@@ -255,6 +263,7 @@ private struct ProjectTimeActionControls: View {
                 )
             }
         }
+        .frame(minHeight: 54)
     }
 }
 
@@ -301,30 +310,36 @@ private struct ProjectTimeMoreActions: View {
 private struct ProjectTimeSessionEditor: View {
     @Environment(\.dismiss) private var dismiss
 
-    let saveSession: (ProjectTimeSession, Date, Date) -> Void
-    let deleteSession: (ProjectTimeSession) -> Void
+    let saveSessions: ([ProjectTimeSessionEdit], [ProjectTimeSession]) throws -> Void
 
     @State private var drafts: [ProjectTimeSessionDraft]
     @State private var initialDrafts: [ProjectTimeSessionDraft]
+    @State private var deletedSessions: [ProjectTimeSession] = []
+    @State private var saveError: ProjectTimeTrackingError?
+    @State private var isShowingLongSessionWarning = false
 
     init(
         sessions: [ProjectTimeSession],
-        saveSession: @escaping (ProjectTimeSession, Date, Date) -> Void,
-        deleteSession: @escaping (ProjectTimeSession) -> Void
+        saveSessions: @escaping ([ProjectTimeSessionEdit], [ProjectTimeSession]) throws -> Void
     ) {
-        self.saveSession = saveSession
-        self.deleteSession = deleteSession
+        self.saveSessions = saveSessions
         let drafts = sessions.map(ProjectTimeSessionDraft.init(session:))
         _drafts = State(initialValue: drafts)
         _initialDrafts = State(initialValue: drafts)
     }
 
     private var hasValidDates: Bool {
-        drafts.allSatisfy { $0.endedAt >= $0.startedAt }
+        drafts.allSatisfy { $0.endedAt > $0.startedAt }
     }
 
     private var hasChanges: Bool {
-        drafts != initialDrafts
+        drafts != initialDrafts || !deletedSessions.isEmpty
+    }
+
+    private var hasLongSession: Bool {
+        drafts.contains {
+            $0.endedAt.timeIntervalSince($0.startedAt) > 24 * 60 * 60
+        }
     }
 
     var body: some View {
@@ -346,32 +361,59 @@ private struct ProjectTimeSessionEditor: View {
 
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        for draft in drafts {
-                            saveSession(
-                                draft.session,
-                                draft.startedAt,
-                                draft.endedAt
-                            )
+                        if hasLongSession {
+                            isShowingLongSessionWarning = true
+                        } else {
+                            save()
                         }
-                        dismiss()
                     }
                     .disabled(!hasValidDates || !hasChanges)
                 }
             }
         }
+        .confirmationDialog(
+            "Review Long Session",
+            isPresented: $isShowingLongSessionWarning,
+            titleVisibility: .visible
+        ) {
+            Button("Save Time") {
+                save()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                "One or more sessions are longer than 24 hours. Check the times before saving."
+            )
+        }
+        .alert(item: $saveError) { error in
+            Alert(
+                title: Text(error.title),
+                message: Text(error.message),
+                dismissButton: .default(Text("OK"))
+            )
+        }
     }
 
     private func delete(at offsets: IndexSet) {
         let sessions = offsets.map { drafts[$0].session }
+        deletedSessions.append(contentsOf: sessions)
+        drafts.remove(atOffsets: offsets)
+    }
 
-        for session in sessions {
-            deleteSession(session)
+    private func save() {
+        let edits = drafts.map {
+            ProjectTimeSessionEdit(
+                session: $0.session,
+                startedAt: $0.startedAt,
+                endedAt: $0.endedAt
+            )
         }
 
-        drafts.remove(atOffsets: offsets)
-
-        if drafts.isEmpty {
+        do {
+            try saveSessions(edits, deletedSessions)
             dismiss()
+        } catch {
+            saveError = ProjectTimeTrackingError.from(error)
         }
     }
 }
@@ -392,7 +434,7 @@ private struct ProjectTimeSessionEditorRow: View {
                 displayedComponents: [.date, .hourAndMinute]
             )
 
-            if draft.endedAt < draft.startedAt {
+            if draft.endedAt <= draft.startedAt {
                 Label(
                     "The end time must be after the start time.",
                     systemImage: "exclamationmark.triangle"
@@ -500,5 +542,15 @@ private enum ProjectTimeTextFormatter {
         let seconds = totalSeconds % 60
 
         return "\(hours):\(String(format: "%02d", minutes)):\(String(format: "%02d", seconds))"
+    }
+
+    static func accessibilityString(from duration: TimeInterval) -> String {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.hour, .minute, .second]
+        formatter.unitsStyle = .full
+        formatter.zeroFormattingBehavior = [.dropLeading]
+
+        return formatter.string(from: max(duration, 0))
+            ?? String(localized: "0 seconds")
     }
 }

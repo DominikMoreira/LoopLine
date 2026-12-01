@@ -1,6 +1,39 @@
 import Foundation
 import SwiftData
 
+enum ProjectTimeTrackingError: Error, Equatable, Identifiable {
+    case invalidSessionDuration
+    case overlappingSessions
+    case persistenceFailed
+
+    var id: Self { self }
+
+    var title: LocalizedStringResource {
+        "Could Not Save Project Time"
+    }
+
+    var message: LocalizedStringResource {
+        switch self {
+        case .invalidSessionDuration:
+            "The end time must be after the start time."
+        case .overlappingSessions:
+            "Time sessions for a project cannot overlap."
+        case .persistenceFailed:
+            "Project time could not be saved. Please try again."
+        }
+    }
+
+    static func from(_ error: Error) -> Self {
+        error as? Self ?? .persistenceFailed
+    }
+}
+
+struct ProjectTimeSessionEdit {
+    let session: ProjectTimeSession
+    let startedAt: Date
+    let endedAt: Date
+}
+
 @MainActor
 struct ProjectTimeTrackingService {
     func start(
@@ -90,29 +123,93 @@ struct ProjectTimeTrackingService {
         endedAt: Date,
         in modelContext: ModelContext
     ) throws {
-        guard endedAt >= startedAt else { return }
+        guard let project = session.project else {
+            throw ProjectTimeTrackingError.persistenceFailed
+        }
 
-        session.startedAt = startedAt
-        session.endedAt = endedAt
-        try modelContext.save()
+        try applyEdits(
+            [
+                ProjectTimeSessionEdit(
+                    session: session,
+                    startedAt: startedAt,
+                    endedAt: endedAt
+                )
+            ],
+            deleting: [],
+            for: project,
+            in: modelContext
+        )
     }
 
     func delete(
         session: ProjectTimeSession,
         in modelContext: ModelContext
     ) throws {
-        let project = session.project
-        let removesLastSession = project?.timeSessions.allSatisfy {
-            $0.id == session.id
-        } ?? false
-
-        modelContext.delete(session)
-
-        if removesLastSession {
-            project?.timeTrackingState = .idle
+        guard let project = session.project else {
+            throw ProjectTimeTrackingError.persistenceFailed
         }
 
-        try modelContext.save()
+        try applyEdits(
+            [],
+            deleting: [session],
+            for: project,
+            in: modelContext
+        )
+    }
+
+    func applyEdits(
+        _ edits: [ProjectTimeSessionEdit],
+        deleting deletedSessions: [ProjectTimeSession],
+        for project: Project,
+        in modelContext: ModelContext
+    ) throws {
+        guard edits.allSatisfy({ $0.session.project?.id == project.id }),
+            deletedSessions.allSatisfy({ $0.project?.id == project.id })
+        else {
+            throw ProjectTimeTrackingError.persistenceFailed
+        }
+
+        let deletedIDs = Set(deletedSessions.map(\.id))
+        let editsByID = Dictionary(
+            uniqueKeysWithValues: edits.map { ($0.session.id, $0) }
+        )
+        let intervals = try project.timeSessions.compactMap { session -> TimeIntervalRange? in
+            guard !deletedIDs.contains(session.id) else { return nil }
+
+            let edit = editsByID[session.id]
+            let startedAt = edit?.startedAt ?? session.startedAt
+            let endedAt = edit?.endedAt ?? session.endedAt ?? .distantFuture
+            guard endedAt > startedAt else {
+                throw ProjectTimeTrackingError.invalidSessionDuration
+            }
+
+            return TimeIntervalRange(startedAt: startedAt, endedAt: endedAt)
+        }
+
+        let sortedIntervals = intervals.sorted { $0.startedAt < $1.startedAt }
+        for (previous, current) in zip(sortedIntervals, sortedIntervals.dropFirst()) {
+            guard current.startedAt >= previous.endedAt else {
+                throw ProjectTimeTrackingError.overlappingSessions
+            }
+        }
+
+        for edit in edits {
+            edit.session.startedAt = edit.startedAt
+            edit.session.endedAt = edit.endedAt
+        }
+        for session in deletedSessions {
+            modelContext.delete(session)
+        }
+
+        if project.timeSessions.allSatisfy({ deletedIDs.contains($0.id) }) {
+            project.timeTrackingState = .idle
+        }
+
+        do {
+            try modelContext.save()
+        } catch {
+            throw ProjectTimeTrackingError.persistenceFailed
+        }
     }
 
     func totalDuration(
@@ -150,4 +247,9 @@ struct ProjectTimeTrackingService {
             session.endedAt = max(endDate, session.startedAt)
         }
     }
+}
+
+private struct TimeIntervalRange {
+    let startedAt: Date
+    let endedAt: Date
 }

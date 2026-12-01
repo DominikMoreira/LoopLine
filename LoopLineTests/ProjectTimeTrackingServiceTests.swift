@@ -180,7 +180,7 @@ final class ProjectTimeTrackingServiceTests: XCTestCase {
     }
 
     @MainActor
-    func testEditingSessionRejectsEndBeforeStart() throws {
+    func testEditingSessionRejectsZeroDuration() throws {
         let container = try makeContainer()
         let context = ModelContext(container)
         let start = Date(timeIntervalSinceReferenceDate: 50_000)
@@ -195,15 +195,62 @@ final class ProjectTimeTrackingServiceTests: XCTestCase {
         try context.save()
 
         let service = ProjectTimeTrackingService()
-        try service.update(
-            session: session,
-            startedAt: end,
-            endedAt: start,
-            in: context
-        )
+        XCTAssertThrowsError(
+            try service.update(
+                session: session,
+                startedAt: start,
+                endedAt: start,
+                in: context
+            )
+        ) { error in
+            XCTAssertEqual(
+                error as? ProjectTimeTrackingError,
+                .invalidSessionDuration
+            )
+        }
 
         XCTAssertEqual(session.startedAt, start)
         XCTAssertEqual(session.endedAt, end)
+    }
+
+    @MainActor
+    func testEditingSessionRejectsOverlappingSessions() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let start = Date(timeIntervalSinceReferenceDate: 55_000)
+        let firstSession = ProjectTimeSession(
+            startedAt: start,
+            endedAt: start.addingTimeInterval(10 * 60)
+        )
+        let secondSession = ProjectTimeSession(
+            startedAt: start.addingTimeInterval(20 * 60),
+            endedAt: start.addingTimeInterval(30 * 60)
+        )
+        let project = Project(
+            name: "Socks",
+            sourceType: .text,
+            timeSessions: [firstSession, secondSession]
+        )
+        context.insert(project)
+        try context.save()
+
+        let service = ProjectTimeTrackingService()
+        XCTAssertThrowsError(
+            try service.update(
+                session: secondSession,
+                startedAt: start.addingTimeInterval(5 * 60),
+                endedAt: start.addingTimeInterval(15 * 60),
+                in: context
+            )
+        ) { error in
+            XCTAssertEqual(
+                error as? ProjectTimeTrackingError,
+                .overlappingSessions
+            )
+        }
+
+        XCTAssertEqual(secondSession.startedAt, start.addingTimeInterval(20 * 60))
+        XCTAssertEqual(secondSession.endedAt, start.addingTimeInterval(30 * 60))
     }
 
     @MainActor
