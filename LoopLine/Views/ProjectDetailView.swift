@@ -21,6 +21,7 @@ struct ProjectDetailView: View {
                 readingActions
                 notesSection
                 trackingSection
+                ProjectTimeSection(project: project, viewModel: viewModel)
                 secondaryActions
             }
             .padding(.horizontal, 24)
@@ -76,7 +77,7 @@ struct ProjectDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(
-                "This will permanently delete \(project.name) and its notes. This cannot be undone."
+                "This will permanently delete \(project.name), its notes, and its recorded time. This cannot be undone."
             )
         }
         .sheet(isPresented: $viewModel.isShowingEditProject) {

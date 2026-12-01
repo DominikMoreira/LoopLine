@@ -5,6 +5,7 @@ enum PreviewModelContainer {
         let schema = Schema([
             Project.self,
             ProjectNote.self,
+            ProjectTimeSession.self,
             AppSettings.self
         ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)

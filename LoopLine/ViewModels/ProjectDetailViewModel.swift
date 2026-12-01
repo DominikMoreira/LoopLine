@@ -86,6 +86,8 @@ final class ProjectDetailViewModel {
     var isShowingEditProject = false
     var isShowingTextImport = false
 
+    private let timeTrackingService = ProjectTimeTrackingService()
+
     func totalRows(for project: Project) -> Int {
         project.rows.count
     }
@@ -238,6 +240,73 @@ final class ProjectDetailViewModel {
         ProjectCleanupService.deleteImportedSource(for: project)
         modelContext.delete(project)
         save(modelContext)
+    }
+
+    func startProjectTime(
+        for project: Project,
+        in modelContext: ModelContext
+    ) {
+        try? timeTrackingService.start(project: project, in: modelContext)
+    }
+
+    func pauseProjectTime(
+        for project: Project,
+        in modelContext: ModelContext
+    ) {
+        try? timeTrackingService.pause(project: project, in: modelContext)
+    }
+
+    func finishProjectTime(
+        for project: Project,
+        endingAt endDate: Date = .now,
+        in modelContext: ModelContext
+    ) {
+        try? timeTrackingService.finish(
+            project: project,
+            in: modelContext,
+            endingAt: endDate
+        )
+    }
+
+    func resetProjectTime(
+        for project: Project,
+        in modelContext: ModelContext
+    ) {
+        try? timeTrackingService.reset(project: project, in: modelContext)
+    }
+
+    func updateProjectTimeSession(
+        _ session: ProjectTimeSession,
+        startedAt: Date,
+        endedAt: Date,
+        in modelContext: ModelContext
+    ) {
+        try? timeTrackingService.update(
+            session: session,
+            startedAt: startedAt,
+            endedAt: endedAt,
+            in: modelContext
+        )
+    }
+
+    func totalProjectTime(
+        for project: Project,
+        at date: Date = .now
+    ) -> TimeInterval {
+        timeTrackingService.totalDuration(for: project, at: date)
+    }
+
+    func currentProjectSessionTime(
+        for project: Project,
+        at date: Date = .now
+    ) -> TimeInterval? {
+        timeTrackingService.currentSessionDuration(for: project, at: date)
+    }
+
+    func lastProjectTimeSession(
+        for project: Project
+    ) -> ProjectTimeSession? {
+        timeTrackingService.lastCompletedSession(for: project)
     }
 
     func importPastedText(

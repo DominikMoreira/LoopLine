@@ -20,11 +20,11 @@ final class ProjectListViewModel {
     var deleteConfirmationMessage: String {
         guard let projectPendingDeletion else {
             return
-                "This will permanently delete this project and its notes. This cannot be undone."
+                "This will permanently delete this project, its notes, and its recorded time. This cannot be undone."
         }
 
         return
-            "This will permanently delete \(projectPendingDeletion.name) and its notes. This cannot be undone."
+            "This will permanently delete \(projectPendingDeletion.name), its notes, and its recorded time. This cannot be undone."
     }
 
     func showCreateProject() {

@@ -409,6 +409,7 @@ final class ProjectPersistenceTests: XCTestCase {
         try ModelContainer(
             for: Project.self,
             ProjectNote.self,
+            ProjectTimeSession.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
     }
@@ -425,6 +426,7 @@ struct PDFReadingStatePersistenceTests {
         let container = try ModelContainer(
             for: Project.self,
             ProjectNote.self,
+            ProjectTimeSession.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         let context = ModelContext(container)
@@ -468,6 +470,7 @@ struct ImageReadingStatePersistenceTests {
         let container = try ModelContainer(
             for: Project.self,
             ProjectNote.self,
+            ProjectTimeSession.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         let context = ModelContext(container)
