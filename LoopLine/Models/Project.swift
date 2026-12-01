@@ -30,9 +30,13 @@ final class Project {
     var sourceFilePath: String?
     var imageFilePaths: [String] = []
     var coverImagePath: String?
+    var timeTrackingStateRawValue: String = ProjectTimeTrackingState.idle.rawValue
 
     @Relationship(deleteRule: .cascade, inverse: \ProjectNote.project)
     var notes: [ProjectNote]
+
+    @Relationship(deleteRule: .cascade, inverse: \ProjectTimeSession.project)
+    var timeSessions: [ProjectTimeSession]
 
     init(
         id: UUID = UUID(),
@@ -51,7 +55,8 @@ final class Project {
         sourceFilePath: String? = nil,
         imageFilePaths: [String] = [],
         coverImagePath: String? = nil,
-        notes: [ProjectNote] = []
+        notes: [ProjectNote] = [],
+        timeSessions: [ProjectTimeSession] = []
     ) {
         self.id = id
         self.name = name
@@ -70,6 +75,16 @@ final class Project {
         self.imageFilePaths = imageFilePaths
         self.coverImagePath = coverImagePath
         self.notes = notes
+        self.timeSessions = timeSessions
+    }
+
+    var timeTrackingState: ProjectTimeTrackingState {
+        get {
+            ProjectTimeTrackingState(rawValue: timeTrackingStateRawValue) ?? .idle
+        }
+        set {
+            timeTrackingStateRawValue = newValue.rawValue
+        }
     }
 
     var imageReferences: [String] {

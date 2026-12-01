@@ -85,6 +85,9 @@ final class ProjectDetailViewModel {
     var isShowingDeleteConfirmation = false
     var isShowingEditProject = false
     var isShowingTextImport = false
+    var projectTimeError: ProjectTimeTrackingError?
+
+    private let timeTrackingService = ProjectTimeTrackingService()
 
     func totalRows(for project: Project) -> Int {
         project.rows.count
@@ -240,6 +243,81 @@ final class ProjectDetailViewModel {
         save(modelContext)
     }
 
+    func startProjectTime(
+        for project: Project,
+        in modelContext: ModelContext
+    ) {
+        performProjectTimeOperation {
+            try timeTrackingService.start(project: project, in: modelContext)
+        }
+    }
+
+    func pauseProjectTime(
+        for project: Project,
+        in modelContext: ModelContext
+    ) {
+        performProjectTimeOperation {
+            try timeTrackingService.pause(project: project, in: modelContext)
+        }
+    }
+
+    func finishProjectTime(
+        for project: Project,
+        endingAt endDate: Date = .now,
+        in modelContext: ModelContext
+    ) {
+        performProjectTimeOperation {
+            try timeTrackingService.finish(
+                project: project,
+                in: modelContext,
+                endingAt: endDate
+            )
+        }
+    }
+
+    func resetProjectTime(
+        for project: Project,
+        in modelContext: ModelContext
+    ) {
+        performProjectTimeOperation {
+            try timeTrackingService.reset(project: project, in: modelContext)
+        }
+    }
+
+    func saveProjectTimeSessions(
+        _ edits: [ProjectTimeSessionEdit],
+        deleting deletedSessions: [ProjectTimeSession],
+        for project: Project,
+        in modelContext: ModelContext
+    ) throws {
+        try timeTrackingService.applyEdits(
+            edits,
+            deleting: deletedSessions,
+            for: project,
+            in: modelContext
+        )
+    }
+
+    func totalProjectTime(
+        for project: Project,
+        at date: Date = .now
+    ) -> TimeInterval {
+        timeTrackingService.totalDuration(for: project, at: date)
+    }
+
+    func currentProjectSessionTime(
+        for project: Project,
+        at date: Date = .now
+    ) -> TimeInterval? {
+        timeTrackingService.currentSessionDuration(for: project, at: date)
+    }
+
+    func lastProjectTimeSession(
+        for project: Project
+    ) -> ProjectTimeSession? {
+        timeTrackingService.lastCompletedSession(for: project)
+    }
+
     func importPastedText(
         _ text: String,
         into project: Project,
@@ -263,6 +341,14 @@ final class ProjectDetailViewModel {
 
     private func save(_ modelContext: ModelContext) {
         try? modelContext.save()
+    }
+
+    private func performProjectTimeOperation(_ operation: () throws -> Void) {
+        do {
+            try operation()
+        } catch {
+            projectTimeError = ProjectTimeTrackingError.from(error)
+        }
     }
 }
 
