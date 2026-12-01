@@ -59,27 +59,20 @@ final class ReadingModeUITests: XCTestCase {
     }
 
     @MainActor
-    func testLandscapePDFReadingStartsWithCollapsedTrackingControls() throws {
+    func testLandscapePDFReadingShowsTrackingControls() throws {
         let app = launchApp()
         rotateToLandscape()
 
         openReadingMode(for: "uiTestPDFProject", in: app)
 
-        let summary = app.descendants(matching: .any)["landscapeTrackingSummary"]
-        XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.descendants(matching: .any)["landscapeTrackingActions"].exists)
+        let controls = app.descendants(matching: .any)["landscapeTrackingActions"]
+        XCTAssertTrue(controls.waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["mediaReadingHint"].exists)
-
-        summary.tap()
-        XCTAssertTrue(
-            app.descendants(matching: .any)["landscapeTrackingActions"]
-                .waitForExistence(timeout: 5)
-        )
         XCTAssertTrue(app.buttons["Increase Row"].exists)
     }
 
     @MainActor
-    func testLandscapeImageReadingHidesHintAndShowsCollapsedTrackingControls() throws {
+    func testLandscapeImageReadingHidesHintAndShowsTrackingControls() throws {
         let app = launchApp()
         rotateToLandscape()
 
@@ -92,24 +85,23 @@ final class ReadingModeUITests: XCTestCase {
         imagePreview.tap()
 
         XCTAssertTrue(
-            app.descendants(matching: .any)["landscapeTrackingSummary"]
+            app.descendants(matching: .any)["landscapeTrackingActions"]
                 .waitForExistence(timeout: 5)
         )
         XCTAssertFalse(app.descendants(matching: .any)["mediaReadingHint"].exists)
     }
 
     @MainActor
-    func testLandscapeTextReadingShowsCollapsedTrackingControls() throws {
+    func testLandscapeTextReadingShowsTrackingControls() throws {
         let app = launchApp()
         rotateToLandscape()
 
         openReadingMode(for: "uiTestTextProject", in: app)
 
         XCTAssertTrue(
-            app.descendants(matching: .any)["landscapeTrackingSummary"]
+            app.descendants(matching: .any)["landscapeTrackingActions"]
                 .waitForExistence(timeout: 5)
         )
-        XCTAssertFalse(app.descendants(matching: .any)["landscapeTrackingActions"].exists)
     }
 
     @MainActor
@@ -120,10 +112,6 @@ final class ReadingModeUITests: XCTestCase {
         rotateToLandscape()
 
         openReadingMode(for: "uiTestPDFProject", in: app)
-
-        let summary = app.descendants(matching: .any)["landscapeTrackingSummary"]
-        XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        summary.tap()
 
         XCTAssertTrue(
             app.descendants(matching: .any)["landscapeTrackingActions"]
