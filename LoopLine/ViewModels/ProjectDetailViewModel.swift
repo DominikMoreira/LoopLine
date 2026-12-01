@@ -289,6 +289,13 @@ final class ProjectDetailViewModel {
         )
     }
 
+    func deleteProjectTimeSession(
+        _ session: ProjectTimeSession,
+        in modelContext: ModelContext
+    ) {
+        try? timeTrackingService.delete(session: session, in: modelContext)
+    }
+
     func totalProjectTime(
         for project: Project,
         at date: Date = .now

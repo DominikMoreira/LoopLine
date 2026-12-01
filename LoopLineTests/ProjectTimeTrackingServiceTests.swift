@@ -152,6 +152,34 @@ final class ProjectTimeTrackingServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testDeletingLastSessionReturnsProjectToIdle() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let start = Date(timeIntervalSinceReferenceDate: 45_000)
+        let session = ProjectTimeSession(
+            startedAt: start,
+            endedAt: start.addingTimeInterval(10 * 60)
+        )
+        let project = Project(
+            name: "Cowl",
+            sourceType: .text,
+            timeSessions: [session]
+        )
+        project.timeTrackingState = .finished
+        context.insert(project)
+        try context.save()
+
+        let service = ProjectTimeTrackingService()
+        try service.delete(session: session, in: context)
+
+        XCTAssertEqual(project.timeTrackingState, .idle)
+        XCTAssertTrue(project.timeSessions.isEmpty)
+        XCTAssertTrue(
+            try context.fetch(FetchDescriptor<ProjectTimeSession>()).isEmpty
+        )
+    }
+
+    @MainActor
     func testEditingSessionRejectsEndBeforeStart() throws {
         let container = try makeContainer()
         let context = ModelContext(container)

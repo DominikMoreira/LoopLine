@@ -97,6 +97,24 @@ struct ProjectTimeTrackingService {
         try modelContext.save()
     }
 
+    func delete(
+        session: ProjectTimeSession,
+        in modelContext: ModelContext
+    ) throws {
+        let project = session.project
+        let removesLastSession = project?.timeSessions.allSatisfy {
+            $0.id == session.id
+        } ?? false
+
+        modelContext.delete(session)
+
+        if removesLastSession {
+            project?.timeTrackingState = .idle
+        }
+
+        try modelContext.save()
+    }
+
     func totalDuration(
         for project: Project,
         at date: Date = .now
