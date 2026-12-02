@@ -363,7 +363,6 @@ struct ReadingTrackingControls: View {
     let usesLargeControls: Bool
     let usesCompactLayout: Bool
     @State private var viewModel = PDFReadingViewModel()
-    @State private var isCompactLayoutExpanded = false
 
     var body: some View {
         Group {
@@ -427,45 +426,8 @@ struct ReadingTrackingControls: View {
     }
 
     private var compactControls: some View {
-        VStack(spacing: 6) {
-            Button {
-                isCompactLayoutExpanded.toggle()
-            } label: {
-                HStack(spacing: 10) {
-                    Text(viewModel.selectedMetric.title)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-
-                    Spacer(minLength: 0)
-
-                    Text(String(viewModel.selectedMetricValue(for: project)))
-                        .font(.title3.weight(.bold).monospacedDigit())
-
-                    Image(systemName: isCompactLayoutExpanded ? "chevron.up" : "chevron.down")
-                        .font(.caption.weight(.bold))
-                }
-                .foregroundStyle(LoopLineTheme.readingPrimaryText)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(
-                    LoopLineTheme.readingControlFill,
-                    in: RoundedRectangle(cornerRadius: LoopLineTheme.compactCornerRadius, style: .continuous)
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(
-                isCompactLayoutExpanded ? "Hide tracking controls" : "Show tracking controls"
-            )
-            .accessibilityValue(
-                "\(viewModel.selectedMetric.title) \(viewModel.selectedMetricValue(for: project))"
-            )
-            .accessibilityIdentifier("landscapeTrackingSummary")
-
-            if isCompactLayoutExpanded {
-                compactTrackingActions
-                .accessibilityIdentifier("landscapeTrackingActions")
-            }
-        }
+        compactTrackingActions
+            .accessibilityIdentifier("landscapeTrackingActions")
     }
 
     @ViewBuilder
@@ -473,11 +435,7 @@ struct ReadingTrackingControls: View {
         if dynamicTypeSize.isAccessibilitySize {
             verticalCompactTrackingActions
         } else {
-            ViewThatFits(in: .horizontal) {
-                horizontalCompactTrackingActions
-                    .frame(minWidth: 300)
-                verticalCompactTrackingActions
-            }
+            horizontalCompactTrackingActions
         }
     }
 
@@ -498,8 +456,11 @@ struct ReadingTrackingControls: View {
 
     private var verticalCompactTrackingActions: some View {
         VStack(alignment: .leading, spacing: 8) {
-            metricPicker
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                metricPicker
+
+                Spacer(minLength: 0)
+            }
 
             HStack(spacing: 12) {
                 decreaseButton
@@ -586,14 +547,16 @@ struct ReadingTrackingControls: View {
 
     private var controlSize: CGFloat {
         if usesCompactLayout {
-            return 44
+            return usesLargeControls ? 56 : 44
         }
         return usesLargeControls ? 70 : 48
     }
 
     private var metricValueFont: Font {
         if usesCompactLayout {
-            return .title3.weight(.bold).monospacedDigit()
+            return usesLargeControls
+                ? .title2.weight(.bold).monospacedDigit()
+                : .title3.weight(.bold).monospacedDigit()
         }
         if usesLargeControls {
             return .title.weight(.bold).monospacedDigit()
