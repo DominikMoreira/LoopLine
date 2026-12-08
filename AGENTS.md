@@ -34,6 +34,11 @@ If a requested change conflicts with existing behavior, explain the conflict bef
 - Use locale-aware formatting for dates, numbers, and pluralized strings.
 - Do not hard-code new user-visible English strings outside the localization system.
 
+## Privacy
+- For every new or changed feature, assess whether it changes the data the app collects, stores locally, transmits, or shares with third parties.
+- When a data flow changes, update the privacy policy and, where applicable, the App Store privacy disclosures before completing the task.
+- No privacy-policy update is required for changes with no data-processing impact.
+
 ## Code Style
 - Write idiomatic, modern Swift.
 - Prefer small, readable types and functions.
