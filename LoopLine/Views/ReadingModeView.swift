@@ -164,15 +164,24 @@ struct ReadingModeView: View {
         let notes = viewModel.currentRowNotes(for: project)
 
         return HStack(spacing: 10) {
-            Image(systemName: "flag.fill")
-                .foregroundStyle(LoopLineTheme.readingGuide)
+            Button {
+                viewModel.isShowingAddNote = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "flag.fill")
+                        .foregroundStyle(LoopLineTheme.readingGuide)
 
-            Text(viewModel.reminderText(for: project))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(primaryText)
-                .lineLimit(1)
+                    Text(viewModel.reminderText(for: project))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(primaryText)
+                        .lineLimit(1)
 
-            Spacer()
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("addNoteFromReminder")
 
             if !notes.isEmpty {
                 Menu {

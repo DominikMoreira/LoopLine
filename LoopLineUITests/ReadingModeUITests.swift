@@ -152,6 +152,35 @@ final class ReadingModeUITests: XCTestCase {
     }
 
     @MainActor
+    func testTappingReminderOpensAddNote() throws {
+        let app = launchApp()
+        openReadingMode(for: "uiTestTextProject", in: app)
+
+        let reminder = app.buttons["addNoteFromReminder"]
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5))
+
+        reminder.tap()
+
+        XCTAssertTrue(app.navigationBars["Add Note"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testTappingNotesSectionOpensAddNote() throws {
+        let app = launchApp()
+
+        let project = app.buttons["uiTestPDFProject"]
+        XCTAssertTrue(project.waitForExistence(timeout: 5))
+        project.tap()
+
+        let notesSection = app.descendants(matching: .any)["addNoteFromNotesSection"]
+        XCTAssertTrue(notesSection.waitForExistence(timeout: 5))
+
+        notesSection.tap()
+
+        XCTAssertTrue(app.navigationBars["Add Note"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     private func launchApp(
         preferredContentSizeCategory: String? = nil
     ) -> XCUIApplication {
