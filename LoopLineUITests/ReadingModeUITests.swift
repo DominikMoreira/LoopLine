@@ -87,6 +87,22 @@ final class ReadingModeUITests: XCTestCase {
     }
 
     @MainActor
+    func testPDFMarkupRemainsActiveAfterZooming() throws {
+        let app = launchApp()
+        openReadingMode(for: "uiTestPDFProject", in: app)
+
+        let readingMode = app.otherElements["pdfReadingMode"]
+        XCTAssertTrue(readingMode.waitForExistence(timeout: 5))
+
+        app.buttons["Turn Markup On"].tap()
+        XCTAssertTrue(app.buttons["Turn Markup Off"].waitForExistence(timeout: 5))
+
+        readingMode.pinch(withScale: 2, velocity: 1)
+
+        XCTAssertTrue(app.buttons["Turn Markup Off"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testLandscapeImageReadingHidesHintAndShowsTrackingControls() throws {
         let app = launchApp()
         rotateToLandscape()

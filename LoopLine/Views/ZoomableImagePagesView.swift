@@ -39,8 +39,7 @@ final class ImagePagesScrollView: UIScrollView, UIScrollViewDelegate {
     private let pagesStack = UIStackView()
     private var imageReferences: [String] = []
     private var markupPages: [ImageMarkupPage] = []
-    private let toolPicker = PKToolPicker()
-    private var isMarkupActive = false
+    private let markupToolPicker = MarkupToolPickerController()
     private var onMarkupError: (String) -> Void
     private var readingPosition = ImageReadingPosition(pageIndex: 0, verticalPosition: 0)
     private var onReadingPositionChanged: (ImageReadingPosition) -> Void
@@ -138,7 +137,7 @@ final class ImagePagesScrollView: UIScrollView, UIScrollViewDelegate {
         guard self.imageReferences != imageReferences else { return }
 
         saveMarkups()
-        markupPages.forEach { toolPicker.removeObserver($0.canvas) }
+        markupPages.forEach { markupToolPicker.unregister($0.canvas) }
         markupPages.removeAll()
         self.imageReferences = imageReferences
         self.readingPosition = readingPosition
@@ -167,19 +166,13 @@ final class ImagePagesScrollView: UIScrollView, UIScrollViewDelegate {
             page.translatesAutoresizingMaskIntoConstraints = false
             pagesStack.addArrangedSubview(page)
             markupPages.append(page)
-            toolPicker.addObserver(page.canvas)
-            toolPicker.setVisible(isMarkupActive, forFirstResponder: page.canvas)
-            page.canvas.isUserInteractionEnabled = isMarkupActive && page.canSave
+            markupToolPicker.register(page.canvas, canEdit: page.canSave)
             page.heightAnchor.constraint(
                 equalTo: page.widthAnchor,
                 multiplier: image.size.height / image.size.width
             ).isActive = true
         }
 
-        if isMarkupActive, let canvas = markupPages.first?.canvas {
-            toolPicker.setVisible(true, forFirstResponder: canvas)
-            canvas.becomeFirstResponder()
-        }
         setZoomScale(minimumZoomScale, animated: false)
         setContentOffset(.zero, animated: false)
         setNeedsLayout()
@@ -225,20 +218,10 @@ final class ImagePagesScrollView: UIScrollView, UIScrollViewDelegate {
 
 extension ImagePagesScrollView {
     private func setMarkupActive(_ active: Bool) {
-        guard isMarkupActive != active else { return }
-        isMarkupActive = active
         panGestureRecognizer.minimumNumberOfTouches = active ? 2 : 1
-        for page in markupPages {
-            page.canvas.isUserInteractionEnabled = active && page.canSave
-            toolPicker.setVisible(active, forFirstResponder: page.canvas)
-            if !active {
-                page.canvas.resignFirstResponder()
-            }
-        }
-        if active, let canvas = markupPages.first?.canvas {
-            toolPicker.setVisible(true, forFirstResponder: canvas)
-            canvas.becomeFirstResponder()
-        } else if !active {
+        markupToolPicker.setMarkupActive(active)
+
+        if !active {
             saveMarkups()
         }
     }
@@ -251,8 +234,7 @@ extension ImagePagesScrollView {
         saveCurrentReadingPosition()
         saveMarkups()
         for page in markupPages {
-            toolPicker.setVisible(false, forFirstResponder: page.canvas)
-            toolPicker.removeObserver(page.canvas)
+            markupToolPicker.unregister(page.canvas)
         }
         NotificationCenter.default.removeObserver(self)
     }
