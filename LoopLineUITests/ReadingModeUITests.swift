@@ -72,6 +72,21 @@ final class ReadingModeUITests: XCTestCase {
     }
 
     @MainActor
+    func testLandscapeReadingShowsLastCounterChange() throws {
+        let app = launchApp()
+        rotateToLandscape()
+
+        openReadingMode(for: "uiTestPDFProject", in: app)
+
+        let status = app.staticTexts["lastCounterChange"]
+        XCTAssertFalse(status.exists)
+
+        app.buttons["Increase Row"].tap()
+
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testLandscapeImageReadingHidesHintAndShowsTrackingControls() throws {
         let app = launchApp()
         rotateToLandscape()
