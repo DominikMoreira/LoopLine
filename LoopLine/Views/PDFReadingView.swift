@@ -98,6 +98,7 @@ private final class PDFMarkupPDFView: PDFView {
     }
 
     private var originalMinimumTouchesByPan = [ObjectIdentifier: Int]()
+    private let markupTestingStatus = UILabel()
 
     override var canBecomeFirstResponder: Bool {
         true
@@ -110,6 +111,20 @@ private final class PDFMarkupPDFView: PDFView {
 
     func configurePDFNavigationForMarkup() {
         configurePDFNavigationForMarkup(in: self)
+    }
+
+    func updateMarkupTestingStatus(pageIndex: Int, strokeCount: Int) {
+        guard CommandLine.arguments.contains("-uiTesting") else { return }
+
+        if markupTestingStatus.superview == nil {
+            markupTestingStatus.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+            markupTestingStatus.alpha = 0.01
+            markupTestingStatus.isAccessibilityElement = true
+            markupTestingStatus.accessibilityIdentifier = "pdfMarkupTestStatus"
+            addSubview(markupTestingStatus)
+        }
+
+        markupTestingStatus.accessibilityValue = "\(pageIndex):\(strokeCount)"
     }
 
     private func configurePDFNavigationForMarkup(in view: UIView) {
@@ -457,6 +472,7 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
     func pdfView(_ pdfView: PDFView, willDisplayOverlayView overlayView: UIView, for page: PDFPage) {
         guard let overlay = overlayView as? PDFMarkupPageOverlay else { return }
         markupToolPicker.register(overlay.canvas, requestsFocus: false)
+        updateMarkupAccessibilityValue(for: overlay)
         scheduleVisibleCanvasFocus()
     }
 
@@ -471,6 +487,7 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         guard let overlay = overlaysByPage.values.first(where: { $0.canvas === canvasView }) else { return }
         drawingsByPage[overlay.pageIndex] = canvasView.drawing
+        updateMarkupAccessibilityValue(for: overlay)
         scheduleSave()
     }
 
@@ -491,6 +508,14 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
         }
         saveWorkItem = workItem
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: workItem)
+    }
+
+    private func updateMarkupAccessibilityValue(for overlay: PDFMarkupPageOverlay) {
+        guard CommandLine.arguments.contains("-uiTesting") else { return }
+        (pdfView as? PDFMarkupPDFView)?.updateMarkupTestingStatus(
+            pageIndex: overlay.pageIndex,
+            strokeCount: overlay.canvas.drawing.strokes.count
+        )
     }
 
     private func scheduleVisibleCanvasFocus() {

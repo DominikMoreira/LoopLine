@@ -94,10 +94,6 @@ struct ContentView: View {
     private func makeUITestPDFURL() throws -> URL {
         let pdfURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("LoopLine-UITest-Pattern.pdf")
-        guard !FileManager.default.fileExists(atPath: pdfURL.path) else {
-            return pdfURL
-        }
-
         let renderer = UIGraphicsPDFRenderer(
             bounds: CGRect(x: 0, y: 0, width: 612, height: 792)
         )
@@ -110,6 +106,10 @@ struct ContentView: View {
                 .foregroundColor: UIColor.label,
             ]
             text.draw(at: CGPoint(x: 72, y: 72), withAttributes: attributes)
+
+            context.beginPage()
+            "LoopLine UI Test Pattern\n\nRow 2: Purl all stitches."
+                .draw(at: CGPoint(x: 72, y: 72), withAttributes: attributes)
         }
 
         return pdfURL
