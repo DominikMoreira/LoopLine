@@ -100,6 +100,15 @@ final class MarkupToolPickerController {
         }
     }
 
+    func preferredCanvas(in canvases: [LoopLineMarkupCanvas]) -> LoopLineMarkupCanvas? {
+        guard let preferredCanvas,
+              canvases.contains(where: { $0 === preferredCanvas }) else {
+            return nil
+        }
+
+        return preferredCanvas
+    }
+
     func focus(_ canvas: LoopLineMarkupCanvas) {
         guard isMarkupActive, canvases.allObjects.contains(where: { $0 === canvas }) else {
             return

@@ -516,12 +516,17 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
             return pageIndex >= 0 ? pageIndex : nil
         }
 
-        guard let canvas = visiblePageIndexes
-            .compactMap({ overlaysByPage[$0]?.canvas })
-            .first(where: { $0.window != nil }) else {
+        let visibleCanvases = visiblePageIndexes
+            .compactMap { overlaysByPage[$0]?.canvas }
+            .filter { $0.window != nil }
+
+        guard let canvas = visibleCanvases.first(where: \.isFirstResponder)
+            ?? markupToolPicker.preferredCanvas(in: visibleCanvases)
+            ?? visibleCanvases.first else {
             return
         }
 
+        guard !canvas.isFirstResponder else { return }
         markupToolPicker.register(canvas, requestsFocus: false)
         markupToolPicker.focus(canvas)
     }
