@@ -27,6 +27,7 @@ final class MarkupToolPickerController {
     )
     private var canvases = NSHashTable<LoopLineMarkupCanvas>.weakObjects()
     private var canEditByCanvas = [ObjectIdentifier: Bool]()
+    private var registeredCanvasIdentifiers = Set<ObjectIdentifier>()
     private weak var preferredCanvas: LoopLineMarkupCanvas?
     private var isMarkupActive = false
 
@@ -44,17 +45,27 @@ final class MarkupToolPickerController {
         toolPicker.selectedTool = defaultTool
     }
 
-    func register(_ canvas: LoopLineMarkupCanvas, canEdit: Bool = true) {
+    func register(
+        _ canvas: LoopLineMarkupCanvas,
+        canEdit: Bool = true,
+        requestsFocus: Bool = true
+    ) {
+        let canvasIdentifier = ObjectIdentifier(canvas)
         canvases.add(canvas)
-        canEditByCanvas[ObjectIdentifier(canvas)] = canEdit
+        canEditByCanvas[canvasIdentifier] = canEdit
         canvas.onFocusRequested = { [weak self, weak canvas] in
             guard let canvas else { return }
             self?.focus(canvas)
         }
         canvas.isUserInteractionEnabled = isMarkupActive && canEdit
-        toolPicker.addObserver(canvas)
+        if registeredCanvasIdentifiers.insert(canvasIdentifier).inserted {
+            toolPicker.addObserver(canvas)
+        }
         toolPicker.setVisible(isMarkupActive, forFirstResponder: canvas)
-        focus(canvas)
+
+        if requestsFocus {
+            focus(canvas)
+        }
     }
 
     func unregister(_ canvas: LoopLineMarkupCanvas) {
@@ -63,7 +74,9 @@ final class MarkupToolPickerController {
         canvas.onFocusRequested = nil
         canvas.resignFirstResponder()
         canvases.remove(canvas)
-        canEditByCanvas[ObjectIdentifier(canvas)] = nil
+        let canvasIdentifier = ObjectIdentifier(canvas)
+        canEditByCanvas[canvasIdentifier] = nil
+        registeredCanvasIdentifiers.remove(canvasIdentifier)
 
         if preferredCanvas === canvas {
             preferredCanvas = nil

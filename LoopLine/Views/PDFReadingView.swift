@@ -456,7 +456,7 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
 
     func pdfView(_ pdfView: PDFView, willDisplayOverlayView overlayView: UIView, for page: PDFPage) {
         guard let overlay = overlayView as? PDFMarkupPageOverlay else { return }
-        markupToolPicker.register(overlay.canvas)
+        markupToolPicker.register(overlay.canvas, requestsFocus: false)
         scheduleVisibleCanvasFocus()
     }
 
@@ -522,7 +522,7 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
             return
         }
 
-        markupToolPicker.register(canvas)
+        markupToolPicker.register(canvas, requestsFocus: false)
         markupToolPicker.focus(canvas)
     }
 
