@@ -2,8 +2,9 @@ import Foundation
 
 enum ReadingTrackingMetric: String, CaseIterable, Identifiable {
     case row
-    case stitches
+    case round
     case repeatCount
+    case stitches
 
     var id: String { rawValue }
 
@@ -11,6 +12,8 @@ enum ReadingTrackingMetric: String, CaseIterable, Identifiable {
         switch self {
         case .row:
             "Row"
+        case .round:
+            "Round"
         case .stitches:
             "Stitches"
         case .repeatCount:
@@ -101,6 +104,12 @@ enum LastCounterChangeFormatter {
             return String(localized: "Last: Row decreased to \(value) · \(timestamp)", comment: "Reading mode status line for the last row counter decrease. The first placeholder is the new value and the second is the local time or date and time.")
         case (.row, .set):
             return String(localized: "Last: Row set to \(value) · \(timestamp)", comment: "Reading mode status line for a directly set row counter. The first placeholder is the new value and the second is the local time or date and time.")
+        case (.round, .increased):
+            return String(localized: "Last: Round increased to \(value) · \(timestamp)", comment: "Last round counter increase, with value and timestamp.")
+        case (.round, .decreased):
+            return String(localized: "Last: Round decreased to \(value) · \(timestamp)", comment: "Last round counter decrease, with value and timestamp.")
+        case (.round, .set):
+            return String(localized: "Last: Round set to \(value) · \(timestamp)", comment: "Last round counter set, with value and timestamp.")
         case (.stitches, .increased):
             return String(localized: "Last: Stitches increased to \(value) · \(timestamp)", comment: "Reading mode status line for the last stitch counter increase. The first placeholder is the new value and the second is the local time or date and time.")
         case (.stitches, .decreased):

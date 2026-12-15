@@ -52,6 +52,8 @@ final class PDFReadingViewModel {
         switch selectedMetric {
         case .row:
             max(project.currentRow, 0)
+        case .round:
+            max(project.currentRound, 0)
         case .stitches:
             max(project.currentStitch, 0)
         case .repeatCount:
@@ -67,6 +69,8 @@ final class PDFReadingViewModel {
         switch selectedMetric {
         case .row:
             project.currentRow += 1
+        case .round:
+            project.currentRound += 1
         case .stitches:
             project.currentStitch += 1
         case .repeatCount:
@@ -87,6 +91,8 @@ final class PDFReadingViewModel {
         switch selectedMetric {
         case .row:
             project.currentRow = max(project.currentRow - 1, 0)
+        case .round:
+            project.currentRound = max(project.currentRound - 1, 0)
         case .stitches:
             project.currentStitch = max(project.currentStitch - 1, 0)
         case .repeatCount:
@@ -103,13 +109,15 @@ final class PDFReadingViewModel {
 
     func normalizeTrackingValues(for project: Project, in modelContext: ModelContext) {
         let normalizedRow = max(project.currentRow, 0)
+        let normalizedRound = max(project.currentRound, 0)
         let normalizedStitch = max(project.currentStitch, 0)
         let normalizedRepeat = max(project.repeatCurrent, 0)
-        guard normalizedRow != project.currentRow || normalizedStitch != project.currentStitch || normalizedRepeat != project.repeatCurrent else {
+        guard normalizedRow != project.currentRow || normalizedRound != project.currentRound || normalizedStitch != project.currentStitch || normalizedRepeat != project.repeatCurrent else {
             return
         }
 
         project.currentRow = normalizedRow
+        project.currentRound = normalizedRound
         project.currentStitch = normalizedStitch
         project.repeatCurrent = normalizedRepeat
         save(modelContext)

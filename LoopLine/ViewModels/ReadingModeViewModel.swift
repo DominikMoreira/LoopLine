@@ -50,8 +50,9 @@ final class ReadingModeViewModel {
     }
 
     func resetCounters(for project: Project, in modelContext: ModelContext) {
-        let didChange = project.currentRow != 0 || project.repeatCurrent != 0 || project.currentStitch != 0
+        let didChange = project.currentRow != 0 || project.currentRound != 0 || project.repeatCurrent != 0 || project.currentStitch != 0
         project.currentRow = 0
+        project.currentRound = 0
         project.repeatCurrent = 0
         project.currentStitch = 0
         if didChange {

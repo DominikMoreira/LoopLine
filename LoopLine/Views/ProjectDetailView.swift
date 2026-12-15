@@ -9,6 +9,7 @@ struct ProjectDetailView: View {
     @State private var viewModel = ProjectDetailViewModel()
     @State private var noteToEdit: ProjectNote?
     @State private var notePendingDeletion: ProjectNote?
+    @ScaledMetric(relativeTo: .caption) private var statMinimumWidth: CGFloat = 95
 
     var body: some View {
         @Bindable var viewModel = viewModel
@@ -209,22 +210,23 @@ struct ProjectDetailView: View {
     }
 
     private var statsRow: some View {
-        HStack(spacing: 0) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: statMinimumWidth), spacing: 0)], spacing: 0) {
             LoopLineStatTile(
                 value: String(project.currentRow),
                 label: "Current Row"
             )
-            Divider()
+            LoopLineStatTile(
+                value: project.currentRound.formatted(),
+                label: "Round"
+            )
             LoopLineStatTile(
                 value: viewModel.repeatDisplayText(for: project),
                 label: "Repeat"
             )
-            Divider()
             LoopLineStatTile(
                 value: String(project.currentStitch),
                 label: "Stitches"
             )
-            Divider()
             LoopLineStatTile(
                 value: viewModel.progressText(for: project),
                 label: "Progress"
@@ -365,6 +367,18 @@ struct ProjectDetailView: View {
                     increaseAction: {
                         viewModel.incrementRow(for: project, in: modelContext)
                     }
+                )
+
+                Divider()
+
+                CounterControlRow(
+                    title: "Round",
+                    value: project.currentRound.formatted(),
+                    detail: nil,
+                    canDecrease: project.currentRound > 0,
+                    canIncrease: true,
+                    decreaseAction: { viewModel.decrementRound(for: project, in: modelContext) },
+                    increaseAction: { viewModel.incrementRound(for: project, in: modelContext) }
                 )
 
                 Divider()

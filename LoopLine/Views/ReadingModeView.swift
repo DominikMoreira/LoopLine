@@ -80,7 +80,7 @@ struct ReadingModeView: View {
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text("This will reset the current row, repeat, and stitch to 0.")
+                Text("This will reset the current row, round, repeat, and stitch to 0.")
             }
         }
     }

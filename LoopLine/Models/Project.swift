@@ -12,6 +12,7 @@ final class Project {
     var detailMeta: String?
     var sourceType: ImportSource
     var currentRow: Int
+    var currentRound: Int = 0
     var repeatCurrent: Int
     var currentStitch: Int = 0
     var repeatTotal: Int?
@@ -47,6 +48,7 @@ final class Project {
         detailMeta: String? = nil,
         sourceType: ImportSource,
         currentRow: Int = 0,
+        currentRound: Int = 0,
         repeatCurrent: Int = 0,
         currentStitch: Int = 0,
         repeatTotal: Int? = nil,
@@ -66,6 +68,7 @@ final class Project {
         self.detailMeta = detailMeta
         self.sourceType = sourceType
         self.currentRow = currentRow
+        self.currentRound = currentRound
         self.repeatCurrent = repeatCurrent
         self.currentStitch = currentStitch
         self.repeatTotal = repeatTotal

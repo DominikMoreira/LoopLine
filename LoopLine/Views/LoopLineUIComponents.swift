@@ -316,11 +316,11 @@ struct LoopLineStatTile: View {
             Text(label)
                 .font(.caption)
                 .foregroundStyle(LoopLineTheme.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
+        .padding(.vertical, 8)
     }
 }
 

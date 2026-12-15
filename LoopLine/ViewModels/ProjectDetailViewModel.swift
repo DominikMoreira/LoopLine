@@ -185,6 +185,19 @@ final class ProjectDetailViewModel {
         save(modelContext)
     }
 
+    func incrementRound(for project: Project, in modelContext: ModelContext) {
+        project.currentRound += 1
+        project.recordLastCounterChange(metric: .round, value: project.currentRound, direction: .increased)
+        save(modelContext)
+    }
+
+    func decrementRound(for project: Project, in modelContext: ModelContext) {
+        guard project.currentRound > 0 else { return }
+        project.currentRound -= 1
+        project.recordLastCounterChange(metric: .round, value: project.currentRound, direction: .decreased)
+        save(modelContext)
+    }
+
     func incrementStitch(for project: Project, in modelContext: ModelContext) {
         project.currentStitch += 1
         project.recordLastCounterChange(
