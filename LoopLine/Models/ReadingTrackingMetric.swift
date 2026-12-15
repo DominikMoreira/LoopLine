@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 enum ReadingTrackingMetric: String, CaseIterable, Identifiable {
     case row
@@ -36,6 +37,25 @@ struct LastCounterChange: Equatable {
 }
 
 extension Project {
+    func resetCounter(_ metric: ReadingTrackingMetric, in modelContext: ModelContext) {
+        switch metric {
+        case .row:
+            guard currentRow > 0 else { return }
+            currentRow = 0
+        case .round:
+            guard currentRound > 0 else { return }
+            currentRound = 0
+        case .repeatCount:
+            guard repeatCurrent > 0 else { return }
+            repeatCurrent = 0
+        case .stitches:
+            guard currentStitch > 0 else { return }
+            currentStitch = 0
+        }
+        recordLastCounterChange(metric: metric, value: 0, direction: .set)
+        try? modelContext.save()
+    }
+
     var lastCounterChange: LastCounterChange? {
         guard let metricRawValue = lastCounterMetricRawValue,
               let metric = ReadingTrackingMetric(rawValue: metricRawValue),

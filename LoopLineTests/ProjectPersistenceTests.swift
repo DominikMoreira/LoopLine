@@ -273,6 +273,31 @@ final class ProjectPersistenceTests: XCTestCase {
     }
 
     @MainActor
+    func testResettingIndividualCountersPersistsAndDoesNotChangeOthers() throws {
+        for metric in ReadingTrackingMetric.allCases {
+            let container = try makeContainer()
+            let context = ModelContext(container)
+            let project = Project(name: "Hat", sourceType: .text, currentRow: 4, currentRound: 3, repeatCurrent: 2, currentStitch: 5)
+            context.insert(project)
+            try context.save()
+
+            project.resetCounter(metric, in: context)
+            XCTAssertEqual(project.lastCounterChange?.metric, metric)
+            XCTAssertEqual(project.lastCounterChange?.value, 0)
+            XCTAssertEqual(project.lastCounterChange?.direction, .set)
+            let previousChange = project.lastCounterChange
+            project.resetCounter(metric, in: context)
+            XCTAssertEqual(project.lastCounterChange, previousChange)
+
+            let saved = try XCTUnwrap(try ModelContext(container).fetch(FetchDescriptor<Project>()).first)
+            XCTAssertEqual(saved.currentRow, metric == .row ? 0 : 4, "Reset: \(metric)")
+            XCTAssertEqual(saved.currentRound, metric == .round ? 0 : 3, "Reset: \(metric)")
+            XCTAssertEqual(saved.repeatCurrent, metric == .repeatCount ? 0 : 2, "Reset: \(metric)")
+            XCTAssertEqual(saved.currentStitch, metric == .stitches ? 0 : 5, "Reset: \(metric)")
+        }
+    }
+
+    @MainActor
     func testCounterChangesRecordMetricValueDirectionAndTimestamp() throws {
         let container = try makeContainer()
         let context = ModelContext(container)

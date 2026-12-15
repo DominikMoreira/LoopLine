@@ -361,6 +361,7 @@ struct ProjectDetailView: View {
                     detail: viewModel.rowDetailText(for: project),
                     canDecrease: project.currentRow > 0,
                     canIncrease: viewModel.canIncreaseRow(for: project),
+                    resetAction: { project.resetCounter(.row, in: modelContext) },
                     decreaseAction: {
                         viewModel.decrementRow(for: project, in: modelContext)
                     },
@@ -377,6 +378,7 @@ struct ProjectDetailView: View {
                     detail: nil,
                     canDecrease: project.currentRound > 0,
                     canIncrease: true,
+                    resetAction: { project.resetCounter(.round, in: modelContext) },
                     decreaseAction: { viewModel.decrementRound(for: project, in: modelContext) },
                     increaseAction: { viewModel.incrementRound(for: project, in: modelContext) }
                 )
@@ -389,6 +391,7 @@ struct ProjectDetailView: View {
                     detail: nil,
                     canDecrease: project.repeatCurrent > 0,
                     canIncrease: viewModel.canIncreaseRepeat(for: project),
+                    resetAction: { project.resetCounter(.repeatCount, in: modelContext) },
                     decreaseAction: {
                         viewModel.decrementRepeat(
                             for: project,
@@ -411,6 +414,7 @@ struct ProjectDetailView: View {
                     detail: nil,
                     canDecrease: project.currentStitch > 0,
                     canIncrease: true,
+                    resetAction: { project.resetCounter(.stitches, in: modelContext) },
                     decreaseAction: {
                         viewModel.decrementStitch(
                             for: project,
@@ -989,6 +993,7 @@ private struct CounterControlRow: View {
     let detail: String?
     let canDecrease: Bool
     let canIncrease: Bool
+    let resetAction: () -> Void
     let decreaseAction: () -> Void
     let increaseAction: () -> Void
 
@@ -1007,9 +1012,8 @@ private struct CounterControlRow: View {
 
             Spacer()
 
-            Button(action: decreaseAction) {
-                Image(systemName: "minus")
-            }
+            ResettableCounterButton(isEnabled: canDecrease, decrease: decreaseAction, reset: resetAction)
+                .accessibilityLabel("Decrease \(title)")
             .buttonStyle(LoopLineIconButtonStyle(size: 42))
             .disabled(!canDecrease)
             .opacity(canDecrease ? 1 : 0.38)
