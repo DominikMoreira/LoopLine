@@ -213,7 +213,7 @@ struct ProjectDetailView: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: statMinimumWidth), spacing: 0)], spacing: 0) {
             LoopLineStatTile(
                 value: String(project.currentRow),
-                label: "Current Row"
+                label: "Row"
             )
             LoopLineStatTile(
                 value: project.currentRound.formatted(),
@@ -356,7 +356,7 @@ struct ProjectDetailView: View {
 
             VStack(spacing: 0) {
                 CounterControlRow(
-                    title: "Current Row",
+                    title: "Row",
                     value: String(project.currentRow),
                     detail: viewModel.rowDetailText(for: project),
                     canDecrease: project.currentRow > 0,

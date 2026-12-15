@@ -80,7 +80,7 @@ struct ReadingModeView: View {
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text("This will reset the current row, round, repeat, and stitch to 0.")
+                Text("This will reset the row, round, repeat, and stitch to 0.")
             }
         }
     }
@@ -295,7 +295,7 @@ private struct ReadingRow: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: selectAction)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Sets this as the current row")
+        .accessibilityHint("Selects this row")
     }
 
     private var rowNumberColor: Color {
