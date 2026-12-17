@@ -72,6 +72,88 @@ final class ReadingModeUITests: XCTestCase {
     }
 
     @MainActor
+    func testLandscapeReadingShowsLastCounterChange() throws {
+        let app = launchApp()
+        rotateToLandscape()
+
+        openReadingMode(for: "uiTestPDFProject", in: app)
+
+        let status = app.staticTexts["lastCounterChange"]
+        XCTAssertFalse(status.exists)
+
+        app.buttons["Increase Row"].tap()
+
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testPDFMarkupRemainsActiveAfterZooming() throws {
+        let app = launchApp()
+        openReadingMode(for: "uiTestPDFProject", in: app)
+
+        let readingMode = app.otherElements["pdfReadingMode"]
+        XCTAssertTrue(readingMode.waitForExistence(timeout: 5))
+
+        app.buttons["Turn Markup On"].tap()
+        XCTAssertTrue(app.buttons["Turn Markup Off"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["Drawing-Palette"].waitForExistence(timeout: 5))
+
+        let markupStatus = app.staticTexts["pdfMarkupTestStatus"]
+        XCTAssertTrue(markupStatus.waitForExistence(timeout: 5))
+        let initialStatus = try XCTUnwrap(markupStatus.value as? String)
+        let start = readingMode.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.35))
+        let end = readingMode.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.65))
+        start.press(forDuration: 0.1, thenDragTo: end)
+        let drawingRecorded = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value != %@", initialStatus),
+            object: markupStatus
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [drawingRecorded], timeout: 5), .completed)
+        let drawnStatus = try XCTUnwrap(markupStatus.value as? String)
+        let drawnStatusParts = drawnStatus.split(separator: ":")
+        let drawnPage = try XCTUnwrap(drawnStatusParts.first)
+        let drawnStrokeCount = try XCTUnwrap(drawnStatusParts.last.flatMap { Int($0) })
+
+        readingMode.pinch(withScale: 2, velocity: 1)
+        readingMode.pinch(withScale: 0.7, velocity: -1)
+
+        XCTAssertTrue(app.buttons["Turn Markup Off"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["Drawing-Palette"].waitForExistence(timeout: 5))
+        let statusAfterZoom = try XCTUnwrap(markupStatus.value as? String)
+        XCTAssertTrue(statusAfterZoom.hasPrefix("\(drawnPage):"))
+        XCTAssertGreaterThanOrEqual(
+            try XCTUnwrap(statusAfterZoom.split(separator: ":").last.flatMap { Int($0) }),
+            drawnStrokeCount
+        )
+
+        if drawnPage == "0" {
+            readingMode.swipeUp()
+        } else {
+            readingMode.swipeDown()
+        }
+        let pageChanged = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value != %@", drawnStatus),
+            object: markupStatus
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [pageChanged], timeout: 5), .completed)
+
+        if drawnPage == "0" {
+            readingMode.swipeDown()
+        } else {
+            readingMode.swipeUp()
+        }
+        let originalPageRestored = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value BEGINSWITH %@", "\(drawnPage):"),
+            object: markupStatus
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [originalPageRestored], timeout: 5), .completed)
+        XCTAssertGreaterThanOrEqual(
+            try XCTUnwrap((markupStatus.value as? String)?.split(separator: ":").last.flatMap { Int($0) }),
+            drawnStrokeCount
+        )
+    }
+
+    @MainActor
     func testLandscapeImageReadingHidesHintAndShowsTrackingControls() throws {
         let app = launchApp()
         rotateToLandscape()
@@ -118,6 +200,35 @@ final class ReadingModeUITests: XCTestCase {
                 .waitForExistence(timeout: 5)
         )
         XCTAssertTrue(app.buttons["Increase Row"].exists)
+    }
+
+    @MainActor
+    func testTappingReminderOpensAddNote() throws {
+        let app = launchApp()
+        openReadingMode(for: "uiTestTextProject", in: app)
+
+        let reminder = app.buttons["addNoteFromReminder"]
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5))
+
+        reminder.tap()
+
+        XCTAssertTrue(app.navigationBars["Add Note"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testTappingNotesSectionOpensAddNote() throws {
+        let app = launchApp()
+
+        let project = app.buttons["uiTestPDFProject"]
+        XCTAssertTrue(project.waitForExistence(timeout: 5))
+        project.tap()
+
+        let notesSection = app.descendants(matching: .any)["addNoteFromNotesSection"]
+        XCTAssertTrue(notesSection.waitForExistence(timeout: 5))
+
+        notesSection.tap()
+
+        XCTAssertTrue(app.navigationBars["Add Note"].waitForExistence(timeout: 5))
     }
 
     @MainActor

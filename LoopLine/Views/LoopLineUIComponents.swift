@@ -353,6 +353,7 @@ struct LastCounterChangeLabel: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(statusText)
+            .accessibilityIdentifier("lastCounterChange")
     }
 }
 
@@ -426,8 +427,14 @@ struct ReadingTrackingControls: View {
     }
 
     private var compactControls: some View {
-        compactTrackingActions
-            .accessibilityIdentifier("landscapeTrackingActions")
+        VStack(alignment: .leading, spacing: 8) {
+            compactTrackingActions
+                .accessibilityIdentifier("landscapeTrackingActions")
+
+            if let change = project.lastCounterChange {
+                LastCounterChangeLabel(change: change)
+            }
+        }
     }
 
     @ViewBuilder

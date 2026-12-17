@@ -98,6 +98,7 @@ private final class PDFMarkupPDFView: PDFView {
     }
 
     private var originalMinimumTouchesByPan = [ObjectIdentifier: Int]()
+    private let markupTestingStatus = UILabel()
 
     override var canBecomeFirstResponder: Bool {
         true
@@ -112,7 +113,25 @@ private final class PDFMarkupPDFView: PDFView {
         configurePDFNavigationForMarkup(in: self)
     }
 
+    func updateMarkupTestingStatus(pageIndex: Int, strokeCount: Int) {
+        guard CommandLine.arguments.contains("-uiTesting") else { return }
+
+        if markupTestingStatus.superview == nil {
+            markupTestingStatus.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+            markupTestingStatus.alpha = 0.01
+            markupTestingStatus.isAccessibilityElement = true
+            markupTestingStatus.accessibilityIdentifier = "pdfMarkupTestStatus"
+            addSubview(markupTestingStatus)
+        }
+
+        markupTestingStatus.accessibilityValue = "\(pageIndex):\(strokeCount)"
+    }
+
     private func configurePDFNavigationForMarkup(in view: UIView) {
+        if view is PKCanvasView {
+            return
+        }
+
         if let scrollView = view as? UIScrollView {
             let panGesture = scrollView.panGestureRecognizer
             let gestureID = ObjectIdentifier(panGesture)
@@ -197,7 +216,7 @@ private struct PDFKitView: UIViewRepresentable {
         private var readingPosition: PDFReadingPosition
         private var onReadingPositionChanged: (PDFReadingPosition) -> Void
         private var hasRestoredReadingPosition = false
-        private let toolPicker: PKToolPicker
+        private let markupToolPicker = MarkupToolPickerController()
         let overlayProvider: PDFMarkupOverlayProvider
         private weak var pdfView: PDFView?
 
@@ -213,12 +232,9 @@ private struct PDFKitView: UIViewRepresentable {
             self.isMarkupEditingDisabled = isMarkupEditingDisabled
             self.readingPosition = readingPosition
             self.onReadingPositionChanged = onReadingPositionChanged
-            let toolPicker = Self.makeToolPicker()
-            self.toolPicker = toolPicker
             self.overlayProvider = PDFMarkupOverlayProvider(
                 storage: PDFMarkupStorage(pdfURL: url),
-                toolPicker: toolPicker,
-                defaultTool: PKInkingTool(.marker, color: UIColor.systemYellow.withAlphaComponent(0.38), width: 14),
+                markupToolPicker: markupToolPicker,
                 onError: { message in
                     markupError.wrappedValue = MarkupError(message: message)
                 }
@@ -237,22 +253,11 @@ private struct PDFKitView: UIViewRepresentable {
             NotificationCenter.default.removeObserver(self)
         }
 
-        private static func makeToolPicker() -> PKToolPicker {
-            if #available(iOS 18.0, *) {
-                return PKToolPicker(toolItems: [
-                    PKToolPickerInkingItem(type: .pen),
-                    PKToolPickerInkingItem(type: .marker),
-                    PKToolPickerInkingItem(type: .pencil),
-                    PKToolPickerEraserItem(type: .fixedWidthBitmap, width: 18)
-                ])
-            }
-            return PKToolPicker()
-        }
-
         func teardown() {
             saveCurrentReadingPosition()
             overlayProvider.saveIfNeeded()
             overlayProvider.setMarkupActive(false)
+            overlayProvider.detachFromPDFView()
             (pdfView as? PDFMarkupPDFView)?.isMarkupModeActive = false
             pdfView?.isInMarkupMode = false
         }
@@ -266,6 +271,7 @@ private struct PDFKitView: UIViewRepresentable {
             saveCurrentReadingPosition()
             overlayProvider.saveIfNeeded()
             overlayProvider.setMarkupActive(false)
+            overlayProvider.detachFromPDFView()
             self.url = url
             overlayProvider.reset(storage: PDFMarkupStorage(pdfURL: url))
             hasRestoredReadingPosition = false
@@ -331,6 +337,7 @@ private struct PDFKitView: UIViewRepresentable {
             self.readingPosition = readingPosition
             self.onReadingPositionChanged = onReadingPositionChanged
             pdfView.pageOverlayViewProvider = overlayProvider
+            overlayProvider.attach(to: pdfView)
 
             do {
                 try overlayProvider.loadIfNeeded(for: pdfView.document)
@@ -361,8 +368,7 @@ private struct PDFKitView: UIViewRepresentable {
 }
 
 private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvider, PKCanvasViewDelegate {
-    private let toolPicker: PKToolPicker
-    private let defaultTool: PKInkingTool
+    private let markupToolPicker: MarkupToolPickerController
     private let onError: (String) -> Void
     private var storage: PDFMarkupStorage
     private var drawingsByPage = [Int: PKDrawing]()
@@ -370,24 +376,25 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
     private var hasLoadedMarkups = false
     private var isMarkupActive = false
     private var saveWorkItem: DispatchWorkItem?
+    private weak var pdfView: PDFView?
+    private var pdfViewNotificationObservers = [NSObjectProtocol]()
+    private var isVisibleCanvasFocusScheduled = false
 
     init(
         storage: PDFMarkupStorage,
-        toolPicker: PKToolPicker,
-        defaultTool: PKInkingTool,
+        markupToolPicker: MarkupToolPickerController,
         onError: @escaping (String) -> Void
     ) {
         self.storage = storage
-        self.toolPicker = toolPicker
-        self.defaultTool = defaultTool
+        self.markupToolPicker = markupToolPicker
         self.onError = onError
         super.init()
-        toolPicker.selectedTool = defaultTool
     }
 
     func reset(storage: PDFMarkupStorage) {
         saveWorkItem?.cancel()
-        overlaysByPage.values.forEach { toolPicker.removeObserver($0.canvas) }
+        isVisibleCanvasFocusScheduled = false
+        overlaysByPage.values.forEach { markupToolPicker.unregister($0.canvas) }
         overlaysByPage.removeAll()
         drawingsByPage.removeAll()
         hasLoadedMarkups = false
@@ -403,19 +410,46 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
 
     func setMarkupActive(_ active: Bool) {
         isMarkupActive = active
-        for overlay in overlaysByPage.values {
-            overlay.canvas.isUserInteractionEnabled = active
-            toolPicker.setVisible(active, forFirstResponder: overlay.canvas)
-            if !active {
-                overlay.canvas.resignFirstResponder()
-            }
-        }
+        markupToolPicker.setMarkupActive(active)
 
-        if active, let overlay = overlaysByPage.values.first {
-            focusCanvasIfNeeded(overlay.canvas)
-        } else if !active {
+        if active {
+            scheduleVisibleCanvasFocus()
+        } else {
             saveIfNeeded()
         }
+    }
+
+    func attach(to pdfView: PDFView) {
+        guard self.pdfView !== pdfView else { return }
+
+        detachFromPDFView()
+        self.pdfView = pdfView
+
+        let notificationCenter = NotificationCenter.default
+        pdfViewNotificationObservers = [
+            notificationCenter.addObserver(
+                forName: .PDFViewScaleChanged,
+                object: pdfView,
+                queue: .main
+            ) { [weak self] _ in
+                self?.scheduleVisibleCanvasFocus()
+            },
+            notificationCenter.addObserver(
+                forName: .PDFViewVisiblePagesChanged,
+                object: pdfView,
+                queue: .main
+            ) { [weak self] _ in
+                self?.scheduleVisibleCanvasFocus()
+            }
+        ]
+    }
+
+    func detachFromPDFView() {
+        let notificationCenter = NotificationCenter.default
+        pdfViewNotificationObservers.forEach(notificationCenter.removeObserver)
+        pdfViewNotificationObservers.removeAll()
+        pdfView = nil
+        isVisibleCanvasFocusScheduled = false
     }
 
     func pdfView(_ pdfView: PDFView, overlayViewFor page: PDFPage) -> UIView? {
@@ -437,21 +471,23 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
 
     func pdfView(_ pdfView: PDFView, willDisplayOverlayView overlayView: UIView, for page: PDFPage) {
         guard let overlay = overlayView as? PDFMarkupPageOverlay else { return }
-        toolPicker.addObserver(overlay.canvas)
-        toolPicker.setVisible(isMarkupActive, forFirstResponder: overlay.canvas)
-        focusCanvasIfNeeded(overlay.canvas)
+        markupToolPicker.register(overlay.canvas, requestsFocus: false)
+        updateMarkupAccessibilityValue(for: overlay)
+        scheduleVisibleCanvasFocus()
     }
 
     func pdfView(_ pdfView: PDFView, willEndDisplayingOverlayView overlayView: UIView, for page: PDFPage) {
         guard let overlay = overlayView as? PDFMarkupPageOverlay else { return }
         drawingsByPage[overlay.pageIndex] = overlay.canvas.drawing
-        toolPicker.removeObserver(overlay.canvas)
+        markupToolPicker.unregister(overlay.canvas)
         scheduleSave()
+        scheduleVisibleCanvasFocus()
     }
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         guard let overlay = overlaysByPage.values.first(where: { $0.canvas === canvasView }) else { return }
         drawingsByPage[overlay.pageIndex] = canvasView.drawing
+        updateMarkupAccessibilityValue(for: overlay)
         scheduleSave()
     }
 
@@ -474,17 +510,50 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: workItem)
     }
 
-    private func focusCanvasIfNeeded(_ canvas: LoopLineMarkupCanvas) {
-        guard isMarkupActive else { return }
+    private func updateMarkupAccessibilityValue(for overlay: PDFMarkupPageOverlay) {
+        guard CommandLine.arguments.contains("-uiTesting") else { return }
+        (pdfView as? PDFMarkupPDFView)?.updateMarkupTestingStatus(
+            pageIndex: overlay.pageIndex,
+            strokeCount: overlay.canvas.drawing.strokes.count
+        )
+    }
 
-        toolPicker.setVisible(true, forFirstResponder: canvas)
-        canvas.becomeFirstResponder()
+    private func scheduleVisibleCanvasFocus() {
+        guard isMarkupActive, !isVisibleCanvasFocusScheduled else { return }
+        isVisibleCanvasFocusScheduled = true
 
-        DispatchQueue.main.async { [weak self, weak canvas] in
-            guard let self, let canvas, self.isMarkupActive else { return }
-            self.toolPicker.setVisible(true, forFirstResponder: canvas)
-            canvas.becomeFirstResponder()
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.isVisibleCanvasFocusScheduled = false
+            self.focusVisibleCanvas()
         }
+    }
+
+    private func focusVisibleCanvas() {
+        guard isMarkupActive,
+              let pdfView,
+              let document = pdfView.document else {
+            return
+        }
+
+        let visiblePageIndexes = pdfView.visiblePages.compactMap { page -> Int? in
+            let pageIndex = document.index(for: page)
+            return pageIndex >= 0 ? pageIndex : nil
+        }
+
+        let visibleCanvases = visiblePageIndexes
+            .compactMap { overlaysByPage[$0]?.canvas }
+            .filter { $0.window != nil }
+
+        guard let canvas = visibleCanvases.first(where: \.isFirstResponder)
+            ?? markupToolPicker.preferredCanvas(in: visibleCanvases)
+            ?? visibleCanvases.first else {
+            return
+        }
+
+        guard !canvas.isFirstResponder else { return }
+        markupToolPicker.register(canvas, requestsFocus: false)
+        markupToolPicker.focus(canvas)
     }
 
     private func persist() throws {

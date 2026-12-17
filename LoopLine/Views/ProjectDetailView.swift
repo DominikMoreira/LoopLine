@@ -291,6 +291,12 @@ struct ProjectDetailView: View {
                         style: .continuous
                     )
                 )
+                .contentShape(RoundedRectangle(cornerRadius: LoopLineTheme.cornerRadius, style: .continuous))
+                .onTapGesture {
+                    viewModel.isShowingAddNote = true
+                }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("addNoteFromNotesSection")
             } else {
                 VStack(spacing: 0) {
                     ForEach(project.notes) { note in
@@ -321,6 +327,12 @@ struct ProjectDetailView: View {
                     )
                     .stroke(LoopLineTheme.subtleStroke, lineWidth: 1)
                 }
+                .contentShape(RoundedRectangle(cornerRadius: LoopLineTheme.cornerRadius, style: .continuous))
+                .onTapGesture {
+                    viewModel.isShowingAddNote = true
+                }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("addNoteFromNotesSection")
             }
         }
     }
