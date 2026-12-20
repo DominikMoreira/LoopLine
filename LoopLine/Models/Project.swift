@@ -3,17 +3,17 @@ import SwiftData
 
 @Model
 final class Project {
-    var id: UUID
-    var name: String
+    var id: UUID = UUID()
+    var name: String = ""
     @Attribute(originalName: "subtitle")
     var subtitleSize: String?
     var subtitleNeedleSize: String?
     var subtitleYarnType: String?
     var detailMeta: String?
-    var sourceType: ImportSource
-    var currentRow: Int
+    var sourceType: ImportSource = ImportSource.text
+    var currentRow: Int = 0
     var currentRound: Int = 0
-    var repeatCurrent: Int
+    var repeatCurrent: Int = 0
     var currentStitch: Int = 0
     var repeatTotal: Int?
     var selectedTrackingMetricRawValue: String = ReadingTrackingMetric.row
@@ -26,18 +26,25 @@ final class Project {
     var lastPDFPageVerticalPosition: Double = 0
     var lastImagePageIndex: Int = 0
     var lastImagePageVerticalPosition: Double = 0
-    var rows: [String]
+    var rows: [String] = []
     var sourceText: String?
     var sourceFilePath: String?
     var imageFilePaths: [String] = []
     var coverImagePath: String?
+    var sourceFileIDs: [UUID]?
+    var coverFileID: UUID?
+
+    @Relationship(deleteRule: .cascade, inverse: \ProjectFile.project)
+    var files: [ProjectFile]?
     var timeTrackingStateRawValue: String = ProjectTimeTrackingState.idle.rawValue
+    var activeTimeSessionID: UUID?
+    var timeSessionStops: [String: Date]?
 
     @Relationship(deleteRule: .cascade, inverse: \ProjectNote.project)
-    var notes: [ProjectNote]
+    var notes: [ProjectNote]?
 
     @Relationship(deleteRule: .cascade, inverse: \ProjectTimeSession.project)
-    var timeSessions: [ProjectTimeSession]
+    var timeSessions: [ProjectTimeSession]?
 
     init(
         id: UUID = UUID(),
@@ -79,6 +86,16 @@ final class Project {
         self.coverImagePath = coverImagePath
         self.notes = notes
         self.timeSessions = timeSessions
+    }
+
+    var projectNotes: [ProjectNote] {
+        get { notes ?? [] }
+        set { notes = newValue }
+    }
+
+    var projectTimeSessions: [ProjectTimeSession] {
+        get { timeSessions ?? [] }
+        set { timeSessions = newValue }
     }
 
     var timeTrackingState: ProjectTimeTrackingState {

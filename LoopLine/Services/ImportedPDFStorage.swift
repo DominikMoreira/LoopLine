@@ -2,6 +2,9 @@ import Foundation
 
 enum ImportedPDFStorage {
     static func fileURL(for project: Project) -> URL? {
+        if project.sourceType == .pdf, project.sourceFileIDs != nil {
+            return project.orderedSourceFiles.first?.readerURL()
+        }
         guard project.sourceType == .pdf, let storedReference = project.sourceFilePath else {
             return nil
         }

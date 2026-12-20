@@ -63,7 +63,11 @@ final class ProjectListViewModel {
 
         modelContext.insert(project)
         do {
+            try ProjectFileStorage.storeLegacyFiles(for: project, in: modelContext)
             try save(modelContext)
+            ProjectCleanupService.deleteDraftFiles(
+                pdfReference: draft.sourceFilePath, imageReferences: draft.imageFilePaths
+            )
             isShowingCreateProject = false
         } catch {
             modelContext.delete(project)

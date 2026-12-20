@@ -54,9 +54,11 @@ struct ProjectTimeSection: View {
         }
         .sheet(isPresented: $isShowingSessionEditor) {
             ProjectTimeSessionEditor(
-                sessions: project.timeSessions
-                    .filter { $0.endedAt != nil }
-                    .sorted { $0.startedAt < $1.startedAt },
+                drafts: project.projectTimeSessions.compactMap { session in
+                    viewModel.completedProjectTimeSessionEnd(for: session, in: project).map {
+                        ProjectTimeSessionDraft(session: session, endedAt: $0)
+                    }
+                }.sorted { $0.startedAt < $1.startedAt },
                 saveSessions: { edits, deletedSessions in
                     try viewModel.saveProjectTimeSessions(
                         edits,
@@ -85,7 +87,9 @@ struct ProjectTimeSection: View {
                 for: project,
                 at: date
             ),
-            hasCompletedSessions: project.timeSessions.contains { $0.endedAt != nil },
+            hasCompletedSessions: project.projectTimeSessions.contains {
+                viewModel.completedProjectTimeSessionEnd(for: $0, in: project) != nil
+            },
             startAction: {
                 viewModel.startProjectTime(for: project, in: modelContext)
             },
@@ -319,11 +323,10 @@ private struct ProjectTimeSessionEditor: View {
     @State private var isShowingLongSessionWarning = false
 
     init(
-        sessions: [ProjectTimeSession],
+        drafts: [ProjectTimeSessionDraft],
         saveSessions: @escaping ([ProjectTimeSessionEdit], [ProjectTimeSession]) throws -> Void
     ) {
         self.saveSessions = saveSessions
-        let drafts = sessions.map(ProjectTimeSessionDraft.init(session:))
         _drafts = State(initialValue: drafts)
         _initialDrafts = State(initialValue: drafts)
     }
@@ -466,11 +469,11 @@ private struct ProjectTimeSessionDraft: Identifiable, Equatable {
     var startedAt: Date
     var endedAt: Date
 
-    init(session: ProjectTimeSession) {
+    init(session: ProjectTimeSession, endedAt: Date) {
         self.session = session
         id = session.id
         startedAt = session.startedAt
-        endedAt = session.endedAt ?? session.startedAt
+        self.endedAt = endedAt
     }
 
     static func == (

@@ -202,7 +202,7 @@ final class ProjectPersistenceTests: XCTestCase {
         XCTAssertEqual(savedProject.sourceType, .text)
         XCTAssertEqual(savedProject.rows, ["Knit the cable pattern."])
         XCTAssertEqual(savedProject.sourceText, "Knit the cable pattern.")
-        XCTAssertTrue(savedProject.notes.isEmpty)
+        XCTAssertTrue(savedProject.projectNotes.isEmpty)
         XCTAssertEqual(savedProject.currentRow, 12)
         XCTAssertEqual(savedProject.currentRound, 7)
         XCTAssertEqual(savedProject.currentStitch, 48)
@@ -467,7 +467,9 @@ final class ProjectPersistenceTests: XCTestCase {
             for: Project.self,
             ProjectNote.self,
             ProjectTimeSession.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            ProjectFile.self,
+            ProjectDrawing.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
     }
 
@@ -484,7 +486,9 @@ struct PDFReadingStatePersistenceTests {
             for: Project.self,
             ProjectNote.self,
             ProjectTimeSession.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            ProjectFile.self,
+            ProjectDrawing.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         let project = Project(name: "Cable Chart", sourceType: .pdf)
@@ -528,7 +532,9 @@ struct ImageReadingStatePersistenceTests {
             for: Project.self,
             ProjectNote.self,
             ProjectTimeSession.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            ProjectFile.self,
+            ProjectDrawing.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         let project = Project(name: "Printed Pattern", sourceType: .image)

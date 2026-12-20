@@ -230,7 +230,7 @@ final class ProjectDetailViewModel {
         )
 
         modelContext.insert(note)
-        project.notes.append(note)
+        project.projectNotes.append(note)
         save(modelContext)
         isShowingAddNote = false
     }
@@ -325,10 +325,11 @@ final class ProjectDetailViewModel {
         timeTrackingService.currentSessionDuration(for: project, at: date)
     }
 
-    func lastProjectTimeSession(
-        for project: Project
-    ) -> ProjectTimeSession? {
-        timeTrackingService.lastCompletedSession(for: project)
+    func completedProjectTimeSessionEnd(
+        for session: ProjectTimeSession,
+        in project: Project
+    ) -> Date? {
+        timeTrackingService.completedEnd(for: session, in: project)
     }
 
     func importPastedText(
@@ -337,6 +338,13 @@ final class ProjectDetailViewModel {
         in modelContext: ModelContext
     ) {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        ProjectCleanupService.deleteImportedSource(for: project)
+        for file in project.files ?? [] {
+            modelContext.delete(file)
+        }
+        project.sourceFileIDs = []
+        project.coverFileID = nil
+        project.imageFilePaths = []
         project.sourceType = .text
         project.sourceText = trimmedText
         project.sourceFilePath = nil

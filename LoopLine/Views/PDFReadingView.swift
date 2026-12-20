@@ -12,17 +12,21 @@ struct PDFReadingView: View {
 
     var body: some View {
         @Bindable var viewModel = viewModel
+        let projectFile = project.orderedSourceFiles.first
 
         Group {
             if let pdfURL = viewModel.pdfURL(for: project) {
                 VStack(spacing: 0) {
                     PDFKitView(
                         url: pdfURL,
+                        projectFile: projectFile,
+                        drawingRevision: projectFile?.drawingRevision ?? [:],
                         isMarkupActive: viewModel.isMarkupActive,
                         readingPosition: viewModel.restoreReadingPosition(for: project),
                         markupError: $viewModel.markupError,
                         isMarkupEditingDisabled: $viewModel.isMarkupEditingDisabled,
-                        onReadingPositionChanged: { position in
+                        onReadingPositionChanged: { position, previous in
+                            guard viewModel.restoreReadingPosition(for: project) == previous else { return }
                             viewModel.saveReadingPosition(position, for: project, in: modelContext)
                         }
                     )
@@ -58,7 +62,9 @@ struct PDFReadingView: View {
                     ContentUnavailableView(
                         "PDF Unavailable",
                         systemImage: "doc.richtext",
-                        description: Text("The imported PDF could not be found.")
+                        description: project.isWaitingForSourceFiles
+                            ? Text("Waiting for project files from iCloud.")
+                            : Text("The imported PDF could not be found.")
                     )
                     .foregroundStyle(LoopLineTheme.primaryText, LoopLineTheme.accent, LoopLineTheme.secondaryText)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -98,6 +104,11 @@ private final class PDFMarkupPDFView: PDFView {
         }
     }
 
+    var onLocalReadingNavigation: (() -> Void)?
+    private weak var observedScrollView: UIScrollView?
+    private var scrollObservation: NSKeyValueObservation?
+    private var isLayingOutDocument = false
+
     private var originalMinimumTouchesByPan = [ObjectIdentifier: Int]()
     private let markupTestingStatus = UILabel()
 
@@ -106,12 +117,32 @@ private final class PDFMarkupPDFView: PDFView {
     }
 
     override func layoutSubviews() {
+        isLayingOutDocument = true
+        defer { isLayingOutDocument = false }
         super.layoutSubviews()
         configurePDFNavigationForMarkup()
     }
 
     func configurePDFNavigationForMarkup() {
         configurePDFNavigationForMarkup(in: self)
+        observeReadingScrollView()
+    }
+
+    private func observeReadingScrollView() {
+        let scrollView = subviews.lazy.compactMap { self.readingScrollView(in: $0) }.first
+        guard observedScrollView !== scrollView else { return }
+        observedScrollView = scrollView
+        scrollObservation = scrollView?.observe(\.contentOffset, options: [.old, .new]) { [weak self] _, change in
+            guard let self, !self.isLayingOutDocument,
+                  change.oldValue != change.newValue else { return }
+            self.onLocalReadingNavigation?()
+        }
+    }
+
+    private func readingScrollView(in view: UIView) -> UIScrollView? {
+        if view is PKCanvasView { return nil }
+        if let scrollView = view as? UIScrollView { return scrollView }
+        return view.subviews.lazy.compactMap { self.readingScrollView(in: $0) }.first
     }
 
     func updateMarkupTestingStatus(pageIndex: Int, strokeCount: Int) {
@@ -154,15 +185,18 @@ private final class PDFMarkupPDFView: PDFView {
 
 private struct PDFKitView: UIViewRepresentable {
     let url: URL
+    let projectFile: ProjectFile?
+    let drawingRevision: [UUID: Date]
     let isMarkupActive: Bool
     let readingPosition: PDFReadingPosition
     @Binding var markupError: MarkupError?
     @Binding var isMarkupEditingDisabled: Bool
-    let onReadingPositionChanged: (PDFReadingPosition) -> Void
+    let onReadingPositionChanged: (PDFReadingPosition, PDFReadingPosition) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
             url: url,
+            projectFile: projectFile,
             markupError: $markupError,
             isMarkupEditingDisabled: $isMarkupEditingDisabled,
             readingPosition: readingPosition,
@@ -190,7 +224,8 @@ private struct PDFKitView: UIViewRepresentable {
 
     func updateUIView(_ pdfView: PDFView, context: Context) {
         if context.coordinator.url != url || pdfView.document == nil {
-            context.coordinator.reset(for: url)
+            context.coordinator.reset(for: url, projectFile: projectFile)
+            (pdfView as? PDFMarkupPDFView)?.onLocalReadingNavigation = nil
             pdfView.document = PDFDocument(url: url)
             pdfView.pageOverlayViewProvider = context.coordinator.overlayProvider
         }
@@ -201,6 +236,7 @@ private struct PDFKitView: UIViewRepresentable {
             readingPosition: readingPosition,
             onReadingPositionChanged: onReadingPositionChanged
         )
+        context.coordinator.overlayProvider.refreshDrawings(revision: drawingRevision)
     }
 
     static func dismantleUIView(_ pdfView: PDFView, coordinator: Coordinator) {
@@ -214,27 +250,29 @@ private struct PDFKitView: UIViewRepresentable {
         private var isMarkupActive = false
         private var markupError: Binding<MarkupError?>
         private var isMarkupEditingDisabled: Binding<Bool>
-        private var readingPosition: PDFReadingPosition
-        private var onReadingPositionChanged: (PDFReadingPosition) -> Void
+        private var positionSession: ReadingPositionSession<PDFReadingPosition>
+        private var onReadingPositionChanged: (PDFReadingPosition, PDFReadingPosition) -> Void
         private var hasRestoredReadingPosition = false
+        private var isRestoringReadingPosition = false
         private let markupToolPicker = MarkupToolPickerController()
         let overlayProvider: PDFMarkupOverlayProvider
         private weak var pdfView: PDFView?
 
         init(
             url: URL,
+            projectFile: ProjectFile?,
             markupError: Binding<MarkupError?>,
             isMarkupEditingDisabled: Binding<Bool>,
             readingPosition: PDFReadingPosition,
-            onReadingPositionChanged: @escaping (PDFReadingPosition) -> Void
+            onReadingPositionChanged: @escaping (PDFReadingPosition, PDFReadingPosition) -> Void
         ) {
             self.url = url
             self.markupError = markupError
             self.isMarkupEditingDisabled = isMarkupEditingDisabled
-            self.readingPosition = readingPosition
+            self.positionSession = ReadingPositionSession(position: readingPosition)
             self.onReadingPositionChanged = onReadingPositionChanged
             self.overlayProvider = PDFMarkupOverlayProvider(
-                storage: PDFMarkupStorage(pdfURL: url),
+                storage: PDFMarkupStorage(pdfURL: url, projectFile: projectFile),
                 markupToolPicker: markupToolPicker,
                 onError: { message in
                     markupError.wrappedValue = MarkupError(message: message)
@@ -259,6 +297,7 @@ private struct PDFKitView: UIViewRepresentable {
             overlayProvider.saveIfNeeded()
             overlayProvider.setMarkupActive(false)
             overlayProvider.detachFromPDFView()
+            (pdfView as? PDFMarkupPDFView)?.onLocalReadingNavigation = nil
             (pdfView as? PDFMarkupPDFView)?.isMarkupModeActive = false
             pdfView?.isInMarkupMode = false
         }
@@ -268,75 +307,91 @@ private struct PDFKitView: UIViewRepresentable {
             overlayProvider.saveIfNeeded()
         }
 
-        func reset(for url: URL) {
+        func reset(for url: URL, projectFile: ProjectFile?) {
             saveCurrentReadingPosition()
             overlayProvider.saveIfNeeded()
             overlayProvider.setMarkupActive(false)
             overlayProvider.detachFromPDFView()
             self.url = url
-            overlayProvider.reset(storage: PDFMarkupStorage(pdfURL: url))
+            overlayProvider.reset(storage: PDFMarkupStorage(pdfURL: url, projectFile: projectFile))
             hasRestoredReadingPosition = false
             isMarkupEditingDisabled.wrappedValue = false
         }
 
         private func restoreReadingPositionIfNeeded(in pdfView: PDFView) {
-            guard !hasRestoredReadingPosition else { return }
-            hasRestoredReadingPosition = true
+            guard !hasRestoredReadingPosition, let document = pdfView.document else { return }
 
-            DispatchQueue.main.async { [weak self, weak pdfView] in
+            DispatchQueue.main.async { [weak self, weak pdfView, weak document] in
                 guard let self,
+                      !self.hasRestoredReadingPosition,
                       let pdfView,
                       let currentPDFView = self.pdfView,
                       currentPDFView === pdfView,
-                      let document = pdfView.document,
-                      self.readingPosition.pageIndex < document.pageCount,
-                      let page = document.page(at: self.readingPosition.pageIndex) else {
+                      let document,
+                      pdfView.document === document,
+                      document.pageCount > 0 else {
                     return
                 }
 
+                let position = self.positionSession.storedPosition
+                let pageIndex = min(position.pageIndex, document.pageCount - 1)
+                guard let page = document.page(at: pageIndex) else { return }
                 let bounds = page.bounds(for: .cropBox)
                 let destination = PDFDestination(
                     page: page,
                     at: CGPoint(
                         x: bounds.midX,
-                        y: bounds.minY + (bounds.height * self.readingPosition.verticalPosition)
+                        y: bounds.minY + (bounds.height * position.verticalPosition)
                     )
                 )
+                self.isRestoringReadingPosition = true
+                defer { self.isRestoringReadingPosition = false }
                 pdfView.go(to: destination)
+                self.hasRestoredReadingPosition = true
             }
         }
 
         private func saveCurrentReadingPosition() {
+            guard let change = positionSession.takeLocalChange(at: currentReadingPosition()) else { return }
+            onReadingPositionChanged(change.position, change.previous)
+        }
+
+        private func currentReadingPosition() -> PDFReadingPosition? {
             guard let pdfView,
                   let document = pdfView.document else {
-                return
+                return nil
             }
 
             let midpoint = CGPoint(x: pdfView.bounds.midX, y: pdfView.bounds.midY)
             guard let page = pdfView.page(for: midpoint, nearest: true) else {
-                return
+                return nil
             }
 
             let pageIndex = document.index(for: page)
             let bounds = page.bounds(for: .cropBox)
-            guard pageIndex >= 0, bounds.height > 0 else { return }
+            guard pageIndex >= 0, bounds.height > 0 else { return nil }
 
             let pagePoint = pdfView.convert(midpoint, to: page)
             let verticalPosition = min(max((pagePoint.y - bounds.minY) / bounds.height, 0), 1)
-            onReadingPositionChanged(
-                PDFReadingPosition(pageIndex: pageIndex, verticalPosition: verticalPosition)
-            )
+            return PDFReadingPosition(pageIndex: pageIndex, verticalPosition: verticalPosition)
         }
 
         func configure(
             pdfView: PDFView,
             isMarkupActive: Bool,
             readingPosition: PDFReadingPosition,
-            onReadingPositionChanged: @escaping (PDFReadingPosition) -> Void
+            onReadingPositionChanged: @escaping (PDFReadingPosition, PDFReadingPosition) -> Void
         ) {
             self.pdfView = pdfView
-            self.readingPosition = readingPosition
+            if positionSession.receive(readingPosition) {
+                hasRestoredReadingPosition = false
+            }
             self.onReadingPositionChanged = onReadingPositionChanged
+            (pdfView as? PDFMarkupPDFView)?.onLocalReadingNavigation = { [weak self] in
+                guard let self, self.hasRestoredReadingPosition, !self.isRestoringReadingPosition else { return }
+                self.positionSession.recordLocalNavigation()
+            }
+            restoreReadingPositionIfNeeded(in: pdfView)
             pdfView.pageOverlayViewProvider = overlayProvider
             overlayProvider.attach(to: pdfView)
 
@@ -344,7 +399,7 @@ private struct PDFKitView: UIViewRepresentable {
                 try overlayProvider.loadIfNeeded(for: pdfView.document)
             } catch {
                 isMarkupEditingDisabled.wrappedValue = true
-                markupError.wrappedValue = MarkupError(message: "The PDF markup could not be loaded.")
+                markupError.wrappedValue = MarkupError(message: String(localized: "The PDF markup could not be loaded."))
             }
 
             guard !isMarkupEditingDisabled.wrappedValue else {
@@ -354,7 +409,6 @@ private struct PDFKitView: UIViewRepresentable {
                 return
             }
 
-            restoreReadingPositionIfNeeded(in: pdfView)
             let effectiveMarkupActive = isMarkupActive
             pdfView.isInMarkupMode = effectiveMarkupActive
             (pdfView as? PDFMarkupPDFView)?.isMarkupModeActive = effectiveMarkupActive
@@ -372,6 +426,8 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
     private let markupToolPicker: MarkupToolPickerController
     private let onError: (String) -> Void
     private var storage: PDFMarkupStorage
+    private var changedPages: Set<Int> = []
+    private var drawingRevision: [UUID: Date] = [:]
     private var drawingsByPage = [Int: PKDrawing]()
     private var overlaysByPage = [Int: PDFMarkupPageOverlay]()
     private var hasLoadedMarkups = false
@@ -398,6 +454,8 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
         overlaysByPage.values.forEach { markupToolPicker.unregister($0.canvas) }
         overlaysByPage.removeAll()
         drawingsByPage.removeAll()
+        changedPages.removeAll()
+        drawingRevision = [:]
         hasLoadedMarkups = false
         self.storage = storage
     }
@@ -406,7 +464,29 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
         guard !hasLoadedMarkups else { return }
 
         drawingsByPage = try storage.load()
+        drawingRevision = storage.projectFile?.drawingRevision ?? [:]
         hasLoadedMarkups = true
+    }
+
+    func refreshDrawings(revision: [UUID: Date]) {
+        guard hasLoadedMarkups, revision != drawingRevision else { return }
+        do {
+            let incoming = try storage.load()
+            for page in Set(drawingsByPage.keys).union(incoming.keys) where !changedPages.contains(page) {
+                let drawing = incoming[page] ?? PKDrawing()
+                drawingsByPage[page] = incoming[page]
+                if let overlay = overlaysByPage[page],
+                   overlay.canvas.drawing.dataRepresentation() != drawing.dataRepresentation() {
+                    overlay.canvas.delegate = nil
+                    overlay.canvas.drawing = drawing
+                    overlay.canvas.delegate = self
+                    updateMarkupAccessibilityValue(for: overlay)
+                }
+            }
+            drawingRevision = revision
+        } catch {
+            onError(String(localized: "The PDF markup could not be loaded."))
+        }
     }
 
     func setMarkupActive(_ active: Bool) {
@@ -488,6 +568,7 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         guard let overlay = overlaysByPage.values.first(where: { $0.canvas === canvasView }) else { return }
         drawingsByPage[overlay.pageIndex] = canvasView.drawing
+        changedPages.insert(overlay.pageIndex)
         updateMarkupAccessibilityValue(for: overlay)
         scheduleSave()
     }
@@ -498,7 +579,7 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
         do {
             try persist()
         } catch {
-            onError("The PDF markup could not be saved.")
+            onError(String(localized: "The PDF markup could not be saved."))
         }
     }
 
@@ -561,7 +642,14 @@ private final class PDFMarkupOverlayProvider: NSObject, PDFPageOverlayViewProvid
         for overlay in overlaysByPage.values {
             drawingsByPage[overlay.pageIndex] = overlay.canvas.drawing
         }
-        try storage.save(drawingsByPage)
+        if let file = storage.projectFile {
+            guard !changedPages.isEmpty else { return }
+            try file.updateDrawings(drawingsByPage.filter { changedPages.contains($0.key) })
+            try file.modelContext?.save()
+            changedPages.removeAll()
+        } else {
+            try storage.save(drawingsByPage)
+        }
     }
 
 }

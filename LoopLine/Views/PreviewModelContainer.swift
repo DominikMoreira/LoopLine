@@ -6,9 +6,11 @@ enum PreviewModelContainer {
             Project.self,
             ProjectNote.self,
             ProjectTimeSession.self,
+            ProjectFile.self,
+            ProjectDrawing.self,
             AppSettings.self
         ])
-        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
 
         do {
             return try ModelContainer(for: schema, configurations: [configuration])

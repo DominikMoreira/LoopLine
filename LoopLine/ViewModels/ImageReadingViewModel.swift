@@ -4,7 +4,12 @@ import SwiftData
 @MainActor
 struct ImageReadingViewModel {
     func imageReferences(for project: Project) -> [String] {
-        project.imageReferences.filter { ImportedImageStorage.fileURL(for: $0) != nil }
+        if project.sourceFileIDs != nil {
+            guard !project.isWaitingForSourceFiles else { return [] }
+            let paths = project.orderedSourceFiles.compactMap { $0.readerURL()?.path }
+            return paths.count == project.orderedSourceFiles.count ? paths : []
+        }
+        return project.imageReferences.filter { ImportedImageStorage.fileURL(for: $0) != nil }
     }
 
     func restoreReadingPosition(for project: Project) -> ImageReadingPosition {

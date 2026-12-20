@@ -11,14 +11,20 @@ struct ImageReadingView: View {
 
     var body: some View {
         let imageReferences = viewModel.imageReferences(for: project)
+        let files = project.orderedSourceFiles
         Group {
             if !imageReferences.isEmpty {
                 ZoomableImagePagesView(
                     imageReferences: imageReferences,
+                    projectFiles: files,
+                    drawingRevisions: Dictionary(
+                        files.map { ($0.id, $0.drawingRevision) }, uniquingKeysWith: { first, _ in first }
+                    ),
                     isMarkupActive: isMarkupActive,
                     onMarkupError: { message in markupError = MarkupError(message: message) },
                     readingPosition: viewModel.restoreReadingPosition(for: project),
-                    onReadingPositionChanged: { position in
+                    onReadingPositionChanged: { position, previous in
+                        guard viewModel.restoreReadingPosition(for: project) == previous else { return }
                         viewModel.saveReadingPosition(position, for: project, in: modelContext)
                     }
                 )
@@ -39,7 +45,9 @@ struct ImageReadingView: View {
                 ContentUnavailableView(
                     "Image Unavailable",
                     systemImage: "photo",
-                    description: Text("The imported images could not be found.")
+                    description: project.isWaitingForSourceFiles
+                        ? Text("Waiting for project files from iCloud.")
+                        : Text("The imported images could not be found.")
                 )
                 .foregroundStyle(LoopLineTheme.primaryText, LoopLineTheme.accent, LoopLineTheme.secondaryText)
             }

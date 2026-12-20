@@ -3,8 +3,8 @@ import SwiftData
 
 @Model
 final class ProjectTimeSession {
-    var id: UUID
-    var startedAt: Date
+    var id: UUID = UUID()
+    var startedAt: Date = Date()
     var endedAt: Date?
     var project: Project?
 

@@ -99,7 +99,7 @@ struct ProjectDetailView: View {
     private var mediaHeader: some View {
         Group {
             if project.sourceType == .pdf,
-                let sourceFilePath = project.sourceFilePath
+                let sourceFilePath = ImportedPDFStorage.fileURL(for: project)?.path ?? project.sourceFilePath
             {
                 if ImportedPDFStorage.fileURL(for: project) != nil {
                     NavigationLink {
@@ -115,7 +115,7 @@ struct ProjectDetailView: View {
                     pdfPreview(storedReference: sourceFilePath)
                 }
             } else if project.sourceType == .image,
-                let sourceFilePath = project.sourceFilePath
+                let sourceFilePath = ImageReadingViewModel().imageReferences(for: project).first ?? project.sourceFilePath
             {
                 if ImportedImageStorage.fileURL(for: sourceFilePath) != nil {
                     NavigationLink {
@@ -134,14 +134,21 @@ struct ProjectDetailView: View {
                 NavigationLink {
                     ProjectReadingView(project: project)
                 } label: {
-                    LoopLineSourcePlaceholder(
-                        sourceType: project.sourceType,
-                        label: "Cover Image"
-                    )
-                    .frame(height: 190)
+                    if project.isWaitingForSourceFiles {
+                        Text("Waiting for project files from iCloud.")
+                            .frame(maxWidth: .infinity, minHeight: 190)
+                    } else {
+                        LoopLineSourcePlaceholder(
+                            sourceType: project.sourceType,
+                            label: "Cover Image"
+                        )
+                        .frame(height: 190)
+                    }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Open text instructions")
+                .accessibilityLabel(project.sourceType == .text
+                    ? Text("Open text instructions")
+                    : Text(project.sourceType.displayName))
             }
         }
     }
@@ -278,7 +285,7 @@ struct ProjectDetailView: View {
                 viewModel.isShowingAddNote = true
             }
 
-            if project.notes.isEmpty {
+            if project.projectNotes.isEmpty {
                 Text(
                     "No notes yet. Add a reminder for a specific row or a general note."
                 )
@@ -301,13 +308,13 @@ struct ProjectDetailView: View {
                 .accessibilityIdentifier("addNoteFromNotesSection")
             } else {
                 VStack(spacing: 0) {
-                    ForEach(project.notes) { note in
+                    ForEach(project.projectNotes) { note in
                         NoteRow(
                             note: note,
                             editAction: { noteToEdit = note },
                             deleteAction: { notePendingDeletion = note }
                         )
-                        if note.id != project.notes.last?.id {
+                        if note.id != project.projectNotes.last?.id {
                             Divider()
                                 .padding(.leading, 46)
                                 .overlay(LoopLineTheme.separator)

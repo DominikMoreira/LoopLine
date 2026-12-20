@@ -5,6 +5,17 @@ import XCTest
 
 final class ProjectTimeTrackingServiceTests: XCTestCase {
     @MainActor
+    func testOverlappingSyncedSessionsCountElapsedTimeOnce() {
+        let start = Date(timeIntervalSince1970: 10_000)
+        let project = Project(name: "Scarf", sourceType: .text, timeSessions: [
+            ProjectTimeSession(startedAt: start, endedAt: start.addingTimeInterval(60)),
+            ProjectTimeSession(startedAt: start.addingTimeInterval(30), endedAt: start.addingTimeInterval(90))
+        ])
+
+        XCTAssertEqual(ProjectTimeTrackingService().totalDuration(for: project), 90)
+    }
+
+    @MainActor
     func testStartPauseResumeAndFinishPreservesAllSessionTime() throws {
         let container = try makeContainer()
         let context = ModelContext(container)
@@ -32,7 +43,7 @@ final class ProjectTimeTrackingServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(project.timeTrackingState, .finished)
-        XCTAssertEqual(project.timeSessions.count, 2)
+        XCTAssertEqual(project.projectTimeSessions.count, 2)
         XCTAssertEqual(
             service.totalDuration(
                 for: project,
@@ -40,7 +51,80 @@ final class ProjectTimeTrackingServiceTests: XCTestCase {
             ),
             20 * 60
         )
-        XCTAssertTrue(project.timeSessions.allSatisfy { $0.endedAt != nil })
+        XCTAssertTrue(project.projectTimeSessions.allSatisfy { $0.endedAt != nil })
+    }
+
+    @MainActor
+    func testSessionLinkedAfterPausedStateStopsAtPersistedPause() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let project = Project(name: "Scarf", sourceType: .text)
+        context.insert(project)
+        project.timeTrackingState = .running
+        let lateSessionID = UUID()
+        project.activeTimeSessionID = lateSessionID
+
+        let service = ProjectTimeTrackingService()
+        let start = Date(timeIntervalSinceReferenceDate: 10_000)
+        let pause = start.addingTimeInterval(30 * 60)
+        try service.pause(project: project, in: context, now: pause)
+
+        let importContext = ModelContext(container)
+        let importedProject = try XCTUnwrap(importContext.fetch(FetchDescriptor<Project>()).first)
+        XCTAssertEqual(importedProject.timeTrackingState, .paused)
+        XCTAssertEqual(importedProject.timeSessionStops?[lateSessionID.uuidString], pause)
+        let lateSession = ProjectTimeSession(id: lateSessionID, startedAt: start, project: importedProject)
+        importContext.insert(lateSession)
+        try importContext.save()
+
+        XCTAssertEqual(service.totalDuration(for: importedProject, at: start.addingTimeInterval(60 * 60)), 30 * 60)
+        XCTAssertEqual(service.totalDuration(for: importedProject, at: start.addingTimeInterval(120 * 60)), 30 * 60)
+        XCTAssertNil(service.currentSessionDuration(for: importedProject))
+        XCTAssertNil(lateSession.endedAt)
+        XCTAssertEqual(service.completedEnd(for: lateSession, in: importedProject), pause)
+
+        lateSession.endedAt = start.addingTimeInterval(25 * 60)
+        XCTAssertEqual(service.totalDuration(for: importedProject, at: start.addingTimeInterval(120 * 60)), 25 * 60)
+    }
+
+    @MainActor
+    func testSessionLinkedAfterResumeDoesNotRunOrGetClosedAtNextPause() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let project = Project(name: "Scarf", sourceType: .text)
+        context.insert(project)
+        project.timeTrackingState = .running
+        let lateSessionID = UUID()
+        project.activeTimeSessionID = lateSessionID
+
+        let service = ProjectTimeTrackingService()
+        let start = Date(timeIntervalSinceReferenceDate: 10_000)
+        try service.pause(project: project, in: context, now: start.addingTimeInterval(30 * 60))
+        try service.start(project: project, in: context, now: start.addingTimeInterval(60 * 60))
+        let lateSession = ProjectTimeSession(id: lateSessionID, startedAt: start, project: project)
+        context.insert(lateSession)
+        try context.save()
+
+        let later = start.addingTimeInterval(70 * 60)
+        XCTAssertEqual(service.currentSessionDuration(for: project, at: later), 10 * 60)
+        XCTAssertEqual(service.totalDuration(for: project, at: later), 40 * 60)
+        try service.pause(project: project, in: context, now: later)
+        XCTAssertNil(lateSession.endedAt)
+        XCTAssertEqual(service.completedEnd(for: lateSession, in: project), start.addingTimeInterval(30 * 60))
+        XCTAssertEqual(service.totalDuration(for: project, at: later), 40 * 60)
+    }
+
+    @MainActor
+    func testLegacyPausedSessionWithoutStopDoesNotAccumulateTime() {
+        let start = Date(timeIntervalSinceReferenceDate: 10_000)
+        let project = Project(name: "Scarf", sourceType: .text, timeSessions: [
+            ProjectTimeSession(startedAt: start)
+        ])
+        project.timeTrackingState = .paused
+        let service = ProjectTimeTrackingService()
+
+        XCTAssertEqual(service.totalDuration(for: project, at: start.addingTimeInterval(60 * 60)), 0)
+        XCTAssertNil(service.currentSessionDuration(for: project))
     }
 
     @MainActor
@@ -63,9 +147,10 @@ final class ProjectTimeTrackingServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(project.timeTrackingState, .finished)
-        XCTAssertEqual(project.timeSessions.count, 1)
-        XCTAssertEqual(project.timeSessions.first?.startedAt, start)
-        XCTAssertEqual(project.timeSessions.first?.endedAt, pausedAt)
+        XCTAssertEqual(project.projectTimeSessions.count, 1)
+        XCTAssertEqual(project.projectTimeSessions.first?.startedAt, start)
+        XCTAssertEqual(project.projectTimeSessions.first?.endedAt, pausedAt)
+        XCTAssertEqual(project.timeSessionStops?.values.first, pausedAt)
     }
 
     @MainActor
@@ -91,12 +176,12 @@ final class ProjectTimeTrackingServiceTests: XCTestCase {
 
         XCTAssertEqual(firstProject.timeTrackingState, .paused)
         XCTAssertEqual(secondProject.timeTrackingState, .running)
-        XCTAssertEqual(firstProject.timeSessions.count, 1)
+        XCTAssertEqual(firstProject.projectTimeSessions.count, 1)
         XCTAssertEqual(
-            firstProject.timeSessions.first?.endedAt,
+            firstProject.projectTimeSessions.first?.endedAt,
             start.addingTimeInterval(15 * 60)
         )
-        XCTAssertEqual(secondProject.timeSessions.filter { $0.endedAt == nil }.count, 1)
+        XCTAssertEqual(secondProject.projectTimeSessions.filter { $0.endedAt == nil }.count, 1)
     }
 
     @MainActor
@@ -145,7 +230,7 @@ final class ProjectTimeTrackingServiceTests: XCTestCase {
         try service.reset(project: project, in: context)
 
         XCTAssertEqual(project.timeTrackingState, .idle)
-        XCTAssertTrue(project.timeSessions.isEmpty)
+        XCTAssertTrue(project.projectTimeSessions.isEmpty)
         XCTAssertTrue(
             try context.fetch(FetchDescriptor<ProjectTimeSession>()).isEmpty
         )
@@ -173,7 +258,7 @@ final class ProjectTimeTrackingServiceTests: XCTestCase {
         try service.delete(session: session, in: context)
 
         XCTAssertEqual(project.timeTrackingState, .idle)
-        XCTAssertTrue(project.timeSessions.isEmpty)
+        XCTAssertTrue(project.projectTimeSessions.isEmpty)
         XCTAssertTrue(
             try context.fetch(FetchDescriptor<ProjectTimeSession>()).isEmpty
         )
@@ -284,7 +369,9 @@ final class ProjectTimeTrackingServiceTests: XCTestCase {
             for: Project.self,
             ProjectNote.self,
             ProjectTimeSession.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            ProjectFile.self,
+            ProjectDrawing.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
     }
 }

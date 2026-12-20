@@ -3,8 +3,8 @@ import SwiftData
 
 @Model
 final class ProjectNote {
-    var id: UUID
-    var text: String
+    var id: UUID = UUID()
+    var text: String = ""
     var rowNumber: Int?
     var project: Project?
 

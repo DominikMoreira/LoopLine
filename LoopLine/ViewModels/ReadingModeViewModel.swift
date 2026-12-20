@@ -26,7 +26,7 @@ final class ReadingModeViewModel {
     }
 
     func currentRowNotes(for project: Project) -> [ProjectNote] {
-        project.notes.filter { $0.rowNumber == project.currentRow }
+        project.projectNotes.filter { $0.rowNumber == project.currentRow }
     }
 
     func reminderText(for project: Project) -> String {
@@ -68,7 +68,7 @@ final class ReadingModeViewModel {
         )
 
         modelContext.insert(note)
-        project.notes.append(note)
+        project.projectNotes.append(note)
         save(modelContext)
         isShowingAddNote = false
     }

@@ -1,3 +1,4 @@
+import CloudKit
 import SwiftData
 import SwiftUI
 import UIKit
@@ -6,6 +7,10 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var settings: [AppSettings]
 
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var accountStatus: CKAccountStatus?
+    var isCloudSyncConfigured = false
+
     var body: some View {
         TabView {
             ProjectListView()
@@ -13,13 +18,40 @@ struct ContentView: View {
                     Label("Projects", systemImage: "folder")
                 }
 
-            SettingsView()
+            SettingsView(syncMessage: syncMessage)
                 .tabItem {
                     Label("Settings", systemImage: "gearshape")
                 }
         }
         .tint(LoopLineTheme.accent)
         .onAppear(perform: prepareAppData)
+        .task(id: scenePhase) {
+            guard scenePhase == .active, isCloudSyncConfigured else { return }
+            await checkAccount()
+            for await _ in NotificationCenter.default.notifications(named: .CKAccountChanged) {
+                await checkAccount()
+            }
+        }
+    }
+
+    private func checkAccount() async {
+        let status = try? await CKContainer(identifier: LoopLineModelContainer.cloudContainerID).accountStatus()
+        guard !Task.isCancelled else { return }
+        accountStatus = status ?? .couldNotDetermine
+    }
+
+    private var syncMessage: LocalizedStringResource {
+        guard isCloudSyncConfigured else { return "iCloud sync is unavailable. Projects are saved on this device." }
+        switch accountStatus {
+        case .available:
+            return "iCloud is available for project sync."
+        case .noAccount:
+            return "Projects are saved on this device. Sign in to iCloud and enable LoopLine in Settings to sync."
+        case nil:
+            return "Checking iCloud availability…"
+        default:
+            return "iCloud sync is unavailable. Projects are saved on this device."
+        }
     }
 
     private func prepareAppData() {

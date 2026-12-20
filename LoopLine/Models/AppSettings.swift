@@ -3,8 +3,8 @@ import SwiftData
 
 @Model
 final class AppSettings {
-    var largeControls: Bool
-    var guideOpacity: Double
+    var largeControls: Bool = false
+    var guideOpacity: Double = 0.35
 
     init(
         largeControls: Bool = false,

@@ -8,12 +8,17 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var settings: [AppSettings]
     @State private var viewModel = SettingsViewModel()
+    var syncMessage: LocalizedStringResource = "iCloud sync is unavailable. Projects are saved on this device."
 
     var body: some View {
         NavigationStack {
             Group {
                 if let appSettings = settings.first {
-                    SettingsForm(settings: appSettings, viewModel: viewModel)
+                    SettingsForm(
+                        settings: appSettings,
+                        viewModel: viewModel,
+                        syncMessage: syncMessage
+                    )
                 } else {
                     ProgressView()
                         .onAppear {
@@ -33,12 +38,19 @@ private struct SettingsForm: View {
     @Environment(\.openURL) private var openURL
     @Bindable var settings: AppSettings
     let viewModel: SettingsViewModel
+    let syncMessage: LocalizedStringResource
     @State private var isShowingMailComposer = false
     @State private var isShowingMailUnavailableAlert = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 34) {
+                VStack(alignment: .leading, spacing: 8) {
+                    LoopLineSectionHeader(title: "iCloud Sync")
+                    Text(syncMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(LoopLineTheme.secondaryText)
+                }
                 readingModeSection
                 aboutSection
             }

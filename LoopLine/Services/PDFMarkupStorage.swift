@@ -3,6 +3,12 @@ import PencilKit
 
 struct PDFMarkupStorage {
     let pdfURL: URL
+    let projectFile: ProjectFile?
+
+    init(pdfURL: URL, projectFile: ProjectFile? = nil) {
+        self.pdfURL = pdfURL
+        self.projectFile = projectFile
+    }
 
     private var nativeFileURL: URL {
         pdfURL.appendingPathExtension("loopline-pdf-drawing")
@@ -15,6 +21,9 @@ struct PDFMarkupStorage {
     }
 
     func load() throws -> [Int: PKDrawing] {
+        if let projectFile {
+            return try projectFile.loadDrawings()
+        }
         guard FileManager.default.fileExists(atPath: nativeFileURL.path) else {
             return [:]
         }

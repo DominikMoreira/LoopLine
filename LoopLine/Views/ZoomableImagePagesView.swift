@@ -1,17 +1,21 @@
 import PencilKit
+import SwiftData
 import SwiftUI
 import UIKit
 
 struct ZoomableImagePagesView: UIViewRepresentable {
     let imageReferences: [String]
+    let projectFiles: [ProjectFile]
+    let drawingRevisions: [UUID: [UUID: Date]]
     let isMarkupActive: Bool
     let onMarkupError: (String) -> Void
     let readingPosition: ImageReadingPosition
-    let onReadingPositionChanged: (ImageReadingPosition) -> Void
+    let onReadingPositionChanged: (ImageReadingPosition, ImageReadingPosition) -> Void
 
     func makeUIView(context: Context) -> ImagePagesScrollView {
         ImagePagesScrollView(
             imageReferences: imageReferences,
+            projectFiles: projectFiles,
             isMarkupActive: isMarkupActive,
             onMarkupError: onMarkupError,
             readingPosition: readingPosition,
@@ -22,11 +26,13 @@ struct ZoomableImagePagesView: UIViewRepresentable {
     func updateUIView(_ scrollView: ImagePagesScrollView, context: Context) {
         scrollView.update(
             imageReferences: imageReferences,
+            projectFiles: projectFiles,
             isMarkupActive: isMarkupActive,
             onMarkupError: onMarkupError,
             readingPosition: readingPosition,
             onReadingPositionChanged: onReadingPositionChanged
         )
+        scrollView.refreshDrawings(revisions: drawingRevisions)
     }
 
     static func dismantleUIView(_ scrollView: ImagePagesScrollView, coordinator: ()) {
@@ -41,20 +47,23 @@ final class ImagePagesScrollView: UIScrollView, UIScrollViewDelegate {
     private var markupPages: [ImageMarkupPage] = []
     private let markupToolPicker = MarkupToolPickerController()
     private var onMarkupError: (String) -> Void
-    private var readingPosition = ImageReadingPosition(pageIndex: 0, verticalPosition: 0)
-    private var onReadingPositionChanged: (ImageReadingPosition) -> Void
+    private var positionSession: ReadingPositionSession<ImageReadingPosition>
+    private var onReadingPositionChanged: (ImageReadingPosition, ImageReadingPosition) -> Void
     private var hasRestoredReadingPosition = false
+    private var isRestoringReadingPosition = false
+    private var isLayingOutPages = false
 
     init(
         imageReferences: [String],
+        projectFiles: [ProjectFile],
         isMarkupActive: Bool,
         onMarkupError: @escaping (String) -> Void,
         readingPosition: ImageReadingPosition,
-        onReadingPositionChanged: @escaping (ImageReadingPosition) -> Void
+        onReadingPositionChanged: @escaping (ImageReadingPosition, ImageReadingPosition) -> Void
     ) {
         self.onReadingPositionChanged = onReadingPositionChanged
         self.onMarkupError = onMarkupError
-        self.readingPosition = readingPosition
+        self.positionSession = ReadingPositionSession(position: readingPosition)
         super.init(frame: .zero)
         delegate = self
         minimumZoomScale = 1
@@ -63,7 +72,7 @@ final class ImagePagesScrollView: UIScrollView, UIScrollViewDelegate {
         showsVerticalScrollIndicator = true
         showsHorizontalScrollIndicator = true
         backgroundColor = .clear
-        NotificationCenter.default.addObserver(self, selector: #selector(saveMarkups), name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(saveBeforeAppResignsActive), name: UIApplication.willResignActiveNotification, object: nil)
 
         pagesStack.axis = .vertical
         pagesStack.spacing = 18
@@ -89,6 +98,7 @@ final class ImagePagesScrollView: UIScrollView, UIScrollViewDelegate {
 
         update(
             imageReferences: imageReferences,
+            projectFiles: projectFiles,
             isMarkupActive: isMarkupActive,
             onMarkupError: onMarkupError,
             readingPosition: readingPosition,
@@ -101,12 +111,27 @@ final class ImagePagesScrollView: UIScrollView, UIScrollViewDelegate {
     }
 
     override func layoutSubviews() {
+        isLayingOutPages = true
+        defer { isLayingOutPages = false }
         super.layoutSubviews()
         restoreReadingPositionIfNeeded()
     }
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? {
         contentView
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard hasRestoredReadingPosition, !isRestoringReadingPosition, !isLayingOutPages else { return }
+        positionSession.recordLocalNavigation()
+    }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        scrollViewDidScroll(scrollView)
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        saveCurrentReadingPosition()
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
@@ -125,29 +150,38 @@ final class ImagePagesScrollView: UIScrollView, UIScrollViewDelegate {
 
     func update(
         imageReferences: [String],
+        projectFiles: [ProjectFile],
         isMarkupActive: Bool,
         onMarkupError: @escaping (String) -> Void,
         readingPosition: ImageReadingPosition,
-        onReadingPositionChanged: @escaping (ImageReadingPosition) -> Void
+        onReadingPositionChanged: @escaping (ImageReadingPosition, ImageReadingPosition) -> Void
     ) {
         self.onReadingPositionChanged = onReadingPositionChanged
         self.onMarkupError = onMarkupError
         setMarkupActive(isMarkupActive)
 
-        guard self.imageReferences != imageReferences else { return }
+        guard self.imageReferences != imageReferences else {
+            if positionSession.receive(readingPosition) {
+                hasRestoredReadingPosition = false
+                setNeedsLayout()
+            }
+            return
+        }
 
+        if !positionSession.receive(readingPosition) {
+            saveCurrentReadingPosition()
+        }
         saveMarkups()
         markupPages.forEach { markupToolPicker.unregister($0.canvas) }
         markupPages.removeAll()
         self.imageReferences = imageReferences
-        self.readingPosition = readingPosition
         hasRestoredReadingPosition = false
         pagesStack.arrangedSubviews.forEach {
             pagesStack.removeArrangedSubview($0)
             $0.removeFromSuperview()
         }
 
-        for reference in imageReferences {
+        for (index, reference) in imageReferences.enumerated() {
             guard let fileURL = ImportedImageStorage.fileURL(for: reference),
                   let image = UIImage(contentsOfFile: fileURL.path),
                   image.size.width > 0 else {
@@ -160,7 +194,8 @@ final class ImagePagesScrollView: UIScrollView, UIScrollViewDelegate {
             imageView.isAccessibilityElement = true
             imageView.accessibilityLabel = String(localized: "Pattern page")
             imageView.translatesAutoresizingMaskIntoConstraints = false
-            let page = ImageMarkupPage(imageView: imageView, imageURL: fileURL) { [weak self] message in
+            let file = projectFiles.indices.contains(index) ? projectFiles[index] : nil
+            let page = ImageMarkupPage(imageView: imageView, imageURL: fileURL, projectFile: file) { [weak self] message in
                 self?.reportMarkupError(message)
             }
             page.translatesAutoresizingMaskIntoConstraints = false
@@ -173,14 +208,22 @@ final class ImagePagesScrollView: UIScrollView, UIScrollViewDelegate {
             ).isActive = true
         }
 
+        isRestoringReadingPosition = true
         setZoomScale(minimumZoomScale, animated: false)
         setContentOffset(.zero, animated: false)
+        isRestoringReadingPosition = false
         setNeedsLayout()
     }
 
+    func refreshDrawings(revisions: [UUID: [UUID: Date]]) {
+        for page in markupPages {
+            page.refreshDrawing(revisions: revisions)
+        }
+    }
+
     func saveCurrentReadingPosition() {
-        guard let position = currentReadingPosition() else { return }
-        onReadingPositionChanged(position)
+        guard let change = positionSession.takeLocalChange(at: currentReadingPosition()) else { return }
+        onReadingPositionChanged(change.position, change.previous)
     }
 
     private func restoreReadingPositionIfNeeded() {
@@ -191,12 +234,16 @@ final class ImagePagesScrollView: UIScrollView, UIScrollViewDelegate {
         }
 
         hasRestoredReadingPosition = true
+        isRestoringReadingPosition = true
+        defer { isRestoringReadingPosition = false }
+        let readingPosition = positionSession.storedPosition
         let pageIndex = min(max(readingPosition.pageIndex, 0), markupPages.count - 1)
         let page = markupPages[pageIndex]
-        let targetY = page.frame.minY + (page.bounds.height * readingPosition.verticalPosition)
+        let target = CGPoint(x: page.bounds.midX, y: page.bounds.height * readingPosition.verticalPosition)
+        let targetY = page.convert(target, to: self).y
         let maximumOffsetY = max(contentSize.height - bounds.height, 0)
         let offsetY = min(max(targetY - (bounds.height / 2), 0), maximumOffsetY)
-        setContentOffset(CGPoint(x: 0, y: offsetY), animated: false)
+        setContentOffset(CGPoint(x: contentOffset.x, y: offsetY), animated: false)
     }
 
     private func currentReadingPosition() -> ImageReadingPosition? {
@@ -226,7 +273,12 @@ extension ImagePagesScrollView {
         }
     }
 
-    @objc private func saveMarkups() {
+    @objc private func saveBeforeAppResignsActive() {
+        saveCurrentReadingPosition()
+        saveMarkups()
+    }
+
+    private func saveMarkups() {
         markupPages.forEach { $0.saveIfNeeded() }
     }
 
@@ -247,14 +299,17 @@ extension ImagePagesScrollView {
 private final class ImageMarkupPage: UIView, PKCanvasViewDelegate {
     let canvas = LoopLineMarkupCanvas()
     private let storage: ImageMarkupStorage
+    private let projectFile: ProjectFile?
     private let onError: (String) -> Void
     private(set) var canSave = true
     private var isDirty = false
+    private var drawingRevision: [UUID: Date] = [:]
     private var saveWorkItem: DispatchWorkItem?
     private let canvasWidth: CGFloat = 1000
     private let aspectRatio: CGFloat
 
-    init(imageView: UIImageView, imageURL: URL, onError: @escaping (String) -> Void) {
+    init(imageView: UIImageView, imageURL: URL, projectFile: ProjectFile?, onError: @escaping (String) -> Void) {
+        self.projectFile = projectFile
         storage = ImageMarkupStorage(imageURL: imageURL)
         self.onError = onError
         aspectRatio = (imageView.image?.size.height ?? 1) / (imageView.image?.size.width ?? 1)
@@ -273,7 +328,12 @@ private final class ImageMarkupPage: UIView, PKCanvasViewDelegate {
         canvas.drawingPolicy = .anyInput
         canvas.tool = PKInkingTool(.marker, color: UIColor.systemYellow.withAlphaComponent(0.38), width: 14)
         do {
-            canvas.drawing = try storage.load()
+            if let projectFile {
+                canvas.drawing = try projectFile.loadDrawings()[0] ?? PKDrawing()
+                drawingRevision = projectFile.drawingRevision
+            } else {
+                canvas.drawing = try storage.load()
+            }
         } catch {
             canSave = false
             onError(String(localized: "The image markup could not be loaded."))
@@ -304,11 +364,31 @@ private final class ImageMarkupPage: UIView, PKCanvasViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
+    func refreshDrawing(revisions: [UUID: [UUID: Date]]) {
+        guard let projectFile, canSave, !isDirty,
+              let revision = revisions[projectFile.id], revision != drawingRevision
+        else { return }
+        do {
+            canvas.delegate = nil
+            defer { canvas.delegate = self }
+            canvas.drawing = try projectFile.loadDrawings()[0] ?? PKDrawing()
+            drawingRevision = revision
+        } catch {
+            onError(String(localized: "The image markup could not be loaded."))
+        }
+    }
+
     func saveIfNeeded() {
         saveWorkItem?.cancel()
         guard canSave, isDirty else { return }
         do {
-            try storage.save(canvas.drawing)
+            if let projectFile {
+                try projectFile.updateDrawings([0: canvas.drawing])
+                try projectFile.modelContext?.save()
+                drawingRevision = projectFile.drawingRevision
+            } else {
+                try storage.save(canvas.drawing)
+            }
             isDirty = false
         } catch {
             onError(String(localized: "The image markup could not be saved."))

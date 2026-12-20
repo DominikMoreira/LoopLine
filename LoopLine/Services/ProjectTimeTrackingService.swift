@@ -47,23 +47,19 @@ struct ProjectTimeTrackingService {
             return
         }
 
-        let runningSessions = try modelContext.fetch(
-            FetchDescriptor<ProjectTimeSession>(
-                predicate: #Predicate { $0.endedAt == nil }
-            )
+        let runningState = ProjectTimeTrackingState.running.rawValue
+        let runningProjects = try modelContext.fetch(
+            FetchDescriptor<Project>(predicate: #Predicate { $0.timeTrackingStateRawValue == runningState })
         )
-
-        for session in runningSessions {
-            session.endedAt = max(now, session.startedAt)
-
-            if session.project?.id != project.id {
-                session.project?.timeTrackingState = .paused
-            }
+        for owner in runningProjects where owner.id != project.id {
+            closeRunningSessions(for: owner, endingAt: now)
+            owner.timeTrackingState = .paused
         }
 
         let session = ProjectTimeSession(startedAt: now, project: project)
         modelContext.insert(session)
-        project.timeSessions.append(session)
+        project.projectTimeSessions.append(session)
+        project.activeTimeSessionID = session.id
         project.timeTrackingState = .running
 
         try modelContext.save()
@@ -89,9 +85,7 @@ struct ProjectTimeTrackingService {
     ) throws {
         switch project.timeTrackingState {
         case .running:
-            guard let session = runningSession(for: project),
-                endDate >= session.startedAt
-            else {
+            if let session = runningSession(for: project), endDate < session.startedAt {
                 return
             }
             closeRunningSessions(for: project, endingAt: endDate)
@@ -109,11 +103,13 @@ struct ProjectTimeTrackingService {
         project: Project,
         in modelContext: ModelContext
     ) throws {
-        for session in project.timeSessions {
+        for session in project.projectTimeSessions {
             modelContext.delete(session)
         }
 
         project.timeTrackingState = .idle
+        project.activeTimeSessionID = nil
+        project.timeSessionStops = nil
         try modelContext.save()
     }
 
@@ -173,24 +169,28 @@ struct ProjectTimeTrackingService {
         let editsByID = Dictionary(
             uniqueKeysWithValues: edits.map { ($0.session.id, $0) }
         )
-        let intervals = try project.timeSessions.compactMap { session -> TimeIntervalRange? in
+        let intervals = try project.projectTimeSessions.compactMap { session -> TimeIntervalRange? in
             guard !deletedIDs.contains(session.id) else { return nil }
 
             let edit = editsByID[session.id]
             let startedAt = edit?.startedAt ?? session.startedAt
-            let endedAt = edit?.endedAt ?? session.endedAt ?? .distantFuture
+            guard let endedAt = edit?.endedAt ?? effectiveEnd(for: session, in: project, at: .distantFuture)
+            else { return nil }
             guard endedAt > startedAt else {
-                throw ProjectTimeTrackingError.invalidSessionDuration
+                if edit != nil { throw ProjectTimeTrackingError.invalidSessionDuration }
+                return nil
             }
 
-            return TimeIntervalRange(startedAt: startedAt, endedAt: endedAt)
+            return TimeIntervalRange(id: session.id, startedAt: startedAt, endedAt: endedAt)
         }
 
-        let sortedIntervals = intervals.sorted { $0.startedAt < $1.startedAt }
-        for (previous, current) in zip(sortedIntervals, sortedIntervals.dropFirst()) {
-            guard current.startedAt >= previous.endedAt else {
-                throw ProjectTimeTrackingError.overlappingSessions
+        for interval in intervals where editsByID[interval.id] != nil {
+            let overlaps = intervals.contains { other in
+                other.id != interval.id
+                    && interval.startedAt < other.endedAt
+                    && other.startedAt < interval.endedAt
             }
+            guard !overlaps else { throw ProjectTimeTrackingError.overlappingSessions }
         }
 
         for edit in edits {
@@ -201,8 +201,10 @@ struct ProjectTimeTrackingService {
             modelContext.delete(session)
         }
 
-        if project.timeSessions.allSatisfy({ deletedIDs.contains($0.id) }) {
+        if project.projectTimeSessions.allSatisfy({ deletedIDs.contains($0.id) }) {
             project.timeTrackingState = .idle
+            project.activeTimeSessionID = nil
+            project.timeSessionStops = nil
         }
 
         do {
@@ -216,10 +218,18 @@ struct ProjectTimeTrackingService {
         for project: Project,
         at date: Date = .now
     ) -> TimeInterval {
-        project.timeSessions.reduce(into: 0) { duration, session in
-            let endDate = session.endedAt ?? date
-            duration += max(endDate.timeIntervalSince(session.startedAt), 0)
+        let sessions = project.projectTimeSessions.sorted { $0.startedAt < $1.startedAt }
+        var duration: TimeInterval = 0
+        var countedThrough = Date.distantPast
+        for session in sessions {
+            guard let end = effectiveEnd(for: session, in: project, at: date) else { continue }
+            let start = max(session.startedAt, countedThrough)
+            if end > start {
+                duration += end.timeIntervalSince(start)
+                countedThrough = end
+            }
         }
+        return duration
     }
 
     func currentSessionDuration(
@@ -230,26 +240,46 @@ struct ProjectTimeTrackingService {
         return max(date.timeIntervalSince(session.startedAt), 0)
     }
 
-    func lastCompletedSession(for project: Project) -> ProjectTimeSession? {
-        project.timeSessions
-            .filter { $0.endedAt != nil }
-            .max { lhs, rhs in
-                (lhs.endedAt ?? .distantPast) < (rhs.endedAt ?? .distantPast)
-            }
+    func completedEnd(for session: ProjectTimeSession, in project: Project) -> Date? {
+        if let end = session.endedAt { return end }
+        // The stop may arrive before the session or its own end date.
+        return project.timeSessionStops?[session.id.uuidString].map { max($0, session.startedAt) }
+    }
+
+    private func effectiveEnd(for session: ProjectTimeSession, in project: Project, at date: Date) -> Date? {
+        if let end = completedEnd(for: session, in: project) {
+            return session.endedAt == nil ? min(end, date) : end
+        }
+        return isRunning(session, for: project) ? date : nil
+    }
+
+    private func isRunning(_ session: ProjectTimeSession, for project: Project) -> Bool {
+        project.timeTrackingState == .running && completedEnd(for: session, in: project) == nil
     }
 
     private func runningSession(for project: Project) -> ProjectTimeSession? {
-        project.timeSessions.first { $0.endedAt == nil }
+        project.projectTimeSessions
+            .filter { isRunning($0, for: project) }
+            .min { $0.startedAt < $1.startedAt }
     }
 
     private func closeRunningSessions(for project: Project, endingAt endDate: Date) {
-        for session in project.timeSessions where session.endedAt == nil {
-            session.endedAt = max(endDate, session.startedAt)
+        var stops = project.timeSessionStops ?? [:]
+        if let activeID = project.activeTimeSessionID, stops[activeID.uuidString] == nil {
+            stops[activeID.uuidString] = endDate
         }
+        for session in project.projectTimeSessions where isRunning(session, for: project) {
+            let end = max(endDate, session.startedAt)
+            session.endedAt = end
+            stops[session.id.uuidString] = end
+        }
+        project.timeSessionStops = stops
+        project.activeTimeSessionID = nil
     }
 }
 
 private struct TimeIntervalRange {
+    let id: UUID
     let startedAt: Date
     let endedAt: Date
 }
