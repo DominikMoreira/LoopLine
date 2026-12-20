@@ -465,7 +465,6 @@ struct ReadingTrackingControls: View {
     private var compactControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             compactTrackingActions
-                .accessibilityIdentifier("landscapeTrackingActions")
 
             if let change = project.lastCounterChange {
                 LastCounterChangeLabel(change: change)
@@ -485,6 +484,7 @@ struct ReadingTrackingControls: View {
     private var horizontalCompactTrackingActions: some View {
         HStack(spacing: 12) {
             metricPicker
+                .accessibilityIdentifier("landscapeTrackingActions")
 
             Spacer(minLength: 0)
 
@@ -501,6 +501,7 @@ struct ReadingTrackingControls: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 metricPicker
+                    .accessibilityIdentifier("landscapeTrackingActions")
 
                 Spacer(minLength: 0)
             }
@@ -586,6 +587,7 @@ struct ReadingTrackingControls: View {
             backgroundColor: LoopLineTheme.primaryActionBackground
         ))
         .accessibilityLabel("Increase \(viewModel.selectedMetric.title)")
+        .accessibilityIdentifier("increaseTrackingMetric")
     }
 
     private var controlSize: CGFloat {

@@ -74,6 +74,7 @@ struct PDFReadingView: View {
                 Label("Markup", systemImage: viewModel.isMarkupActive ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
             }
             .disabled(viewModel.isMarkupEditingDisabled)
+            .accessibilityIdentifier(viewModel.isMarkupActive ? "pdfMarkupOn" : "pdfMarkupOff")
             .accessibilityLabel(
                 viewModel.isMarkupEditingDisabled
                     ? "Markup Unavailable"

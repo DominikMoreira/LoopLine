@@ -68,7 +68,7 @@ final class ReadingModeUITests: XCTestCase {
         let controls = app.descendants(matching: .any)["landscapeTrackingActions"]
         XCTAssertTrue(controls.waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["mediaReadingHint"].exists)
-        XCTAssertTrue(app.buttons["Increase Row"].exists)
+        XCTAssertTrue(app.buttons["increaseTrackingMetric"].exists)
     }
 
     @MainActor
@@ -81,7 +81,7 @@ final class ReadingModeUITests: XCTestCase {
         let status = app.staticTexts["lastCounterChange"]
         XCTAssertFalse(status.exists)
 
-        app.buttons["Increase Row"].tap()
+        app.buttons["increaseTrackingMetric"].tap()
 
         XCTAssertTrue(status.waitForExistence(timeout: 5))
     }
@@ -94,8 +94,8 @@ final class ReadingModeUITests: XCTestCase {
         let readingMode = app.otherElements["pdfReadingMode"]
         XCTAssertTrue(readingMode.waitForExistence(timeout: 5))
 
-        app.buttons["Turn Markup On"].tap()
-        XCTAssertTrue(app.buttons["Turn Markup Off"].waitForExistence(timeout: 5))
+        app.buttons["pdfMarkupOff"].tap()
+        XCTAssertTrue(app.buttons["pdfMarkupOn"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.otherElements["Drawing-Palette"].waitForExistence(timeout: 5))
 
         let markupStatus = app.staticTexts["pdfMarkupTestStatus"]
@@ -117,7 +117,7 @@ final class ReadingModeUITests: XCTestCase {
         readingMode.pinch(withScale: 2, velocity: 1)
         readingMode.pinch(withScale: 0.7, velocity: -1)
 
-        XCTAssertTrue(app.buttons["Turn Markup Off"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["pdfMarkupOn"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.otherElements["Drawing-Palette"].waitForExistence(timeout: 5))
         let statusAfterZoom = try XCTUnwrap(markupStatus.value as? String)
         XCTAssertTrue(statusAfterZoom.hasPrefix("\(drawnPage):"))
@@ -199,7 +199,7 @@ final class ReadingModeUITests: XCTestCase {
             app.descendants(matching: .any)["landscapeTrackingActions"]
                 .waitForExistence(timeout: 5)
         )
-        XCTAssertTrue(app.buttons["Increase Row"].exists)
+        XCTAssertTrue(app.buttons["increaseTrackingMetric"].exists)
     }
 
     @MainActor
@@ -212,7 +212,7 @@ final class ReadingModeUITests: XCTestCase {
 
         reminder.tap()
 
-        XCTAssertTrue(app.navigationBars["Add Note"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["noteEditor"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -228,7 +228,7 @@ final class ReadingModeUITests: XCTestCase {
 
         notesSection.tap()
 
-        XCTAssertTrue(app.navigationBars["Add Note"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["noteEditor"].waitForExistence(timeout: 5))
     }
 
     @MainActor

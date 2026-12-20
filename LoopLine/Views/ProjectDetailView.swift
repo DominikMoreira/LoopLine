@@ -759,6 +759,7 @@ struct AddNoteView: View {
                             axis: .vertical
                         )
                         .lineLimit(4...7)
+                        .accessibilityIdentifier("noteEditor")
                         .textFieldStyle(.plain)
                         .padding(16)
                         .frame(minHeight: 116, alignment: .topLeading)
