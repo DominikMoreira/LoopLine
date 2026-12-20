@@ -60,14 +60,35 @@ For every functional change:
 Do not introduce elaborate test infrastructure, mock frameworks, repositories, or dependency-injection systems solely for a small test.
 
 ## Git Workflow
-- Never work directly on `main``..... . dsfdsfdsf .
+- Never work directly on `main`. Create a branch for each task.
 - Keep each task limited to one reviewable purpose.
 
 When creating a commit:
 - Include only files related to the requested task.
-- Use a concise, imperative commit message, keep it short and simple.
 - Do not commit generated build output, DerivedData, credentials, or personal Xcode user data.
 
+### Commit message format
+
+<type>(<domain>): <short title>
+
+- <what changed>
+- <what changed>
+
+Rules:
+- Title: imperative mood, Uppercase after the colon, no trailing period, max ~60 characters.
+- `<type>`: one of `feat`, `fix`, `refactor`, `docs`, `test`, `chore`.
+- `<domain>`: the affected area of the app, e.g. `projects`, `sync`, `counter`, `settings`.
+- Body: a short bullet list stating what changed and, if not obvious, why.
+- Keep it short and precise. No filler, no marketing language, no restating the title.
+- One commit per logical change. Do not mix unrelated changes.
+
+Example:
+
+feat(sync): Enable iCloud sync for projects
+
+- Add iCloud capability and CloudKit container
+- Make project models CloudKit-compatible
+- Show hint in settings when iCloud is unavailable
 ## Completion Report
 At the end of each task, report:
 - What changed
