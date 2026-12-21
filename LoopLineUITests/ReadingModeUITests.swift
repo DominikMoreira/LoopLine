@@ -232,6 +232,43 @@ final class ReadingModeUITests: XCTestCase {
     }
 
     @MainActor
+    func testLongPressResetsCounterInPDFReading() {
+        verifyReadingCounterReset(project: "uiTestPDFProject")
+    }
+
+    @MainActor
+    func testLongPressResetsCounterInImageReading() {
+        verifyReadingCounterReset(project: "uiTestImageProject")
+    }
+
+    @MainActor
+    func testLongPressResetsCounterInTextReading() {
+        verifyReadingCounterReset(project: "uiTestTextProject")
+    }
+
+    @MainActor
+    private func verifyReadingCounterReset(project: String) {
+        let app = launchApp()
+        openReadingMode(for: project, in: app)
+        let increase = app.buttons["Increase Row"]
+        let decrease = app.buttons["Decrease Row"]
+        XCTAssertTrue(increase.waitForExistence(timeout: 5))
+        increase.tap()
+        increase.tap()
+        XCTAssertTrue(app.staticTexts["Row 3"].exists)
+        decrease.tap()
+        XCTAssertTrue(app.staticTexts["Row 2"].exists)
+        decrease.press(forDuration: 0.8)
+        XCTAssertTrue(app.staticTexts["Row 0"].exists)
+        XCTAssertFalse(decrease.isEnabled)
+        increase.tap()
+        increase.tap()
+        XCTAssertTrue(app.staticTexts["Row 2"].exists)
+        decrease.tap()
+        XCTAssertTrue(app.staticTexts["Row 1"].exists)
+    }
+
+    @MainActor
     private func launchApp(
         preferredContentSizeCategory: String? = nil
     ) -> XCUIApplication {

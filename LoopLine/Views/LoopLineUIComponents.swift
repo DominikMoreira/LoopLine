@@ -316,11 +316,11 @@ struct LoopLineStatTile: View {
             Text(label)
                 .font(.caption)
                 .foregroundStyle(LoopLineTheme.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
+        .padding(.vertical, 8)
     }
 }
 
@@ -355,6 +355,42 @@ struct LastCounterChangeLabel: View {
             .accessibilityLabel(statusText)
             .accessibilityIdentifier("lastCounterChange")
     }
+}
+
+struct ResettableCounterButton: View {
+    let isEnabled: Bool
+    let decrease: () -> Void
+    let reset: () -> Void
+    @State private var didLongPress = false
+
+    var body: some View {
+        Button {
+            if !didLongPress { decrease() }
+        } label: {
+            Image(systemName: "minus")
+        }
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.5)
+                .onEnded { _ in
+                    didLongPress = true
+                    reset()
+                }
+        )
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .updating($isPressing) { _, state, _ in state = true }
+        )
+        .onChange(of: isPressing) { _, _ in
+            didLongPress = false
+        }
+        .onChange(of: isEnabled) { _, enabled in
+            if !enabled { didLongPress = false }
+        }
+        .accessibilityAction(named: Text("Reset to zero"), reset)
+        .disabled(!isEnabled)
+    }
+
+    @GestureState private var isPressing = false
 }
 
 struct ReadingTrackingControls: View {
@@ -514,11 +550,11 @@ struct ReadingTrackingControls: View {
     }
 
     private var decreaseButton: some View {
-        Button {
-            viewModel.decrementSelectedMetric(for: project, in: modelContext)
-        } label: {
-            Image(systemName: "minus")
-        }
+        ResettableCounterButton(
+            isEnabled: viewModel.canDecreaseSelectedMetric(for: project),
+            decrease: { viewModel.decrementSelectedMetric(for: project, in: modelContext) },
+            reset: { project.resetCounter(viewModel.selectedMetric, in: modelContext) }
+        )
         .buttonStyle(LoopLineIconButtonStyle(
             size: controlSize,
             foregroundColor: LoopLineTheme.readingPrimaryText,

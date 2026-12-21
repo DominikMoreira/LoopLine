@@ -183,6 +183,7 @@ final class ProjectPersistenceTests: XCTestCase {
             name: "Aran Cable Sweater",
             sourceType: .text,
             currentRow: 12,
+            currentRound: 7,
             repeatCurrent: 3,
             currentStitch: 48,
             rows: ["Knit the cable pattern."],
@@ -203,6 +204,7 @@ final class ProjectPersistenceTests: XCTestCase {
         XCTAssertEqual(savedProject.sourceText, "Knit the cable pattern.")
         XCTAssertTrue(savedProject.notes.isEmpty)
         XCTAssertEqual(savedProject.currentRow, 12)
+        XCTAssertEqual(savedProject.currentRound, 7)
         XCTAssertEqual(savedProject.currentStitch, 48)
         XCTAssertEqual(savedProject.repeatCurrent, 3)
     }
@@ -238,6 +240,61 @@ final class ProjectPersistenceTests: XCTestCase {
         ProjectDetailViewModel().deleteNote(note, in: context)
 
         XCTAssertTrue(try context.fetch(FetchDescriptor<ProjectNote>()).isEmpty)
+    }
+
+    @MainActor
+    func testRoundCounterAcrossReadingAndProjectViews() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let project = Project(name: "Hat", sourceType: .pdf)
+        context.insert(project)
+        let reading = PDFReadingViewModel()
+        reading.selectMetric(.round, for: project, in: context)
+        reading.incrementSelectedMetric(for: project, in: context)
+        XCTAssertEqual(project.currentRound, 1)
+        XCTAssertEqual(project.lastCounterChange?.metric, .round)
+        XCTAssertEqual(project.lastCounterChange?.direction, .increased)
+        let restored = PDFReadingViewModel()
+        restored.restoreSelectedMetric(for: project)
+        XCTAssertEqual(restored.selectedMetric, .round)
+        let detail = ProjectDetailViewModel()
+        detail.incrementRound(for: project, in: context)
+        reading.decrementSelectedMetric(for: project, in: context)
+        detail.decrementRound(for: project, in: context)
+        detail.decrementRound(for: project, in: context)
+        XCTAssertEqual(project.currentRound, 0)
+        XCTAssertEqual(project.lastCounterChange?.direction, .decreased)
+        reading.incrementSelectedMetric(for: project, in: context)
+        ReadingModeViewModel().resetCounters(for: project, in: context)
+        XCTAssertEqual(project.currentRound, 0)
+        XCTAssertNil(project.lastCounterChange)
+        let saved = try XCTUnwrap(try ModelContext(container).fetch(FetchDescriptor<Project>()).first)
+        XCTAssertEqual(saved.currentRound, 0)
+    }
+
+    @MainActor
+    func testResettingIndividualCountersPersistsAndDoesNotChangeOthers() throws {
+        for metric in ReadingTrackingMetric.allCases {
+            let container = try makeContainer()
+            let context = ModelContext(container)
+            let project = Project(name: "Hat", sourceType: .text, currentRow: 4, currentRound: 3, repeatCurrent: 2, currentStitch: 5)
+            context.insert(project)
+            try context.save()
+
+            project.resetCounter(metric, in: context)
+            XCTAssertEqual(project.lastCounterChange?.metric, metric)
+            XCTAssertEqual(project.lastCounterChange?.value, 0)
+            XCTAssertEqual(project.lastCounterChange?.direction, .set)
+            let previousChange = project.lastCounterChange
+            project.resetCounter(metric, in: context)
+            XCTAssertEqual(project.lastCounterChange, previousChange)
+
+            let saved = try XCTUnwrap(try ModelContext(container).fetch(FetchDescriptor<Project>()).first)
+            XCTAssertEqual(saved.currentRow, metric == .row ? 0 : 4, "Reset: \(metric)")
+            XCTAssertEqual(saved.currentRound, metric == .round ? 0 : 3, "Reset: \(metric)")
+            XCTAssertEqual(saved.repeatCurrent, metric == .repeatCount ? 0 : 2, "Reset: \(metric)")
+            XCTAssertEqual(saved.currentStitch, metric == .stitches ? 0 : 5, "Reset: \(metric)")
+        }
     }
 
     @MainActor
