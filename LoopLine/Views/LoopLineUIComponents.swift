@@ -531,7 +531,7 @@ struct ReadingTrackingControls: View {
             HStack(spacing: 6) {
                 Text(viewModel.selectedMetric.title)
                     .font(.subheadline.weight(.semibold))
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))
@@ -566,7 +566,7 @@ struct ReadingTrackingControls: View {
     }
 
     private var metricValue: some View {
-        Text(String(viewModel.selectedMetricValue(for: project)))
+        Text(viewModel.selectedMetricValue(for: project).formatted())
             .font(metricValueFont)
             .foregroundStyle(LoopLineTheme.readingPrimaryText)
             .lineLimit(1)

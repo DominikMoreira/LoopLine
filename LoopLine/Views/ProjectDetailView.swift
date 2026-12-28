@@ -212,7 +212,7 @@ struct ProjectDetailView: View {
     private var statsRow: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: statMinimumWidth), spacing: 0)], spacing: 0) {
             LoopLineStatTile(
-                value: String(project.currentRow),
+                value: project.currentRow.formatted(),
                 label: "Row"
             )
             LoopLineStatTile(
@@ -224,7 +224,7 @@ struct ProjectDetailView: View {
                 label: "Repeat"
             )
             LoopLineStatTile(
-                value: String(project.currentStitch),
+                value: project.currentStitch.formatted(),
                 label: "Stitches"
             )
             LoopLineStatTile(
@@ -357,7 +357,7 @@ struct ProjectDetailView: View {
             VStack(spacing: 0) {
                 CounterControlRow(
                     title: "Row",
-                    value: String(project.currentRow),
+                    value: project.currentRow.formatted(),
                     detail: viewModel.rowDetailText(for: project),
                     canDecrease: project.currentRow > 0,
                     canIncrease: viewModel.canIncreaseRow(for: project),
@@ -410,7 +410,7 @@ struct ProjectDetailView: View {
 
                 CounterControlRow(
                     title: "Stitches",
-                    value: String(project.currentStitch),
+                    value: project.currentStitch.formatted(),
                     detail: nil,
                     canDecrease: project.currentStitch > 0,
                     canIncrease: true,
@@ -718,6 +718,7 @@ private struct EditProjectView: View {
 
 struct AddNoteView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var viewModel: AddNoteViewModel
 
     let onSave: (NoteDraft) -> Void
@@ -809,15 +810,34 @@ struct AddNoteView: View {
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(navigationTitle)
+                        .font(.headline)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                }
+
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button {
                         dismiss()
+                    } label: {
+                        if horizontalSizeClass == .compact {
+                            Label("Cancel", systemImage: "xmark").labelStyle(.iconOnly)
+                        } else {
+                            Text("Cancel")
+                        }
                     }
                 }
 
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button {
                         onSave(viewModel.draft)
+                    } label: {
+                        if horizontalSizeClass == .compact {
+                            Label("Save", systemImage: "checkmark").labelStyle(.iconOnly)
+                        } else {
+                            Text("Save")
+                        }
                     }
                     .disabled(!viewModel.draft.isValid)
                 }
@@ -981,9 +1001,9 @@ private struct NoteRow: View {
 
     private var rowBadgeText: String {
         if let rowNumber = note.rowNumber {
-            return "R\(rowNumber)"
+            return String(localized: "R\(rowNumber)", comment: "Compact row number badge on a note. Use a short abbreviation for a knitting row.")
         }
-        return "Note"
+        return String(localized: "Note")
     }
 }
 
@@ -1003,6 +1023,7 @@ private struct CounterControlRow: View {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(LoopLineTheme.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let detail {
                     Text(detail)
                         .font(.caption)
@@ -1032,6 +1053,7 @@ private struct CounterControlRow: View {
             .buttonStyle(LoopLineIconButtonStyle(size: 42))
             .disabled(!canIncrease)
             .opacity(canIncrease ? 1 : 0.38)
+            .accessibilityLabel("Increase \(title)")
         }
         .padding(.vertical, 12)
     }
