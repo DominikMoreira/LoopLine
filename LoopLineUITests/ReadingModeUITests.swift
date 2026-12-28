@@ -273,7 +273,7 @@ final class ReadingModeUITests: XCTestCase {
         preferredContentSizeCategory: String? = nil
     ) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments.append("-uiTesting")
+        app.launchArguments += ["-uiTesting", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if let preferredContentSizeCategory {
             app.launchEnvironment["UIPreferredContentSizeCategoryName"] = preferredContentSizeCategory
         }

@@ -174,7 +174,8 @@ struct ReadingModeView: View {
                     Text(viewModel.reminderText(for: project))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(primaryText)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     Spacer()
                 }
@@ -209,9 +210,11 @@ struct ReadingModeView: View {
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(LoopLineTheme.accent)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 16)
-        .frame(height: 54)
+        .padding(.vertical, 6)
+        .frame(minHeight: 54)
         .background(stripBackground, in: RoundedRectangle(cornerRadius: LoopLineTheme.compactCornerRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: LoopLineTheme.compactCornerRadius, style: .continuous)

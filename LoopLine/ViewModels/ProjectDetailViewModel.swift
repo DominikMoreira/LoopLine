@@ -122,7 +122,7 @@ final class ProjectDetailViewModel {
         if let repeatTotal = project.repeatTotal {
             String(localized: "\(project.repeatCurrent) of \(repeatTotal)")
         } else {
-            String(project.repeatCurrent)
+            project.repeatCurrent.formatted()
         }
     }
 

@@ -26,7 +26,7 @@ final class SettingsViewModel {
         case let (version?, _) where !version.isEmpty:
             return version
         default:
-            return "Unknown"
+            return String(localized: "Unknown")
         }
     }
 
